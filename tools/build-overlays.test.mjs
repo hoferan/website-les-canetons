@@ -1,15 +1,32 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
+// Every run writes into a temporary directory, so `npm run test:js` leaves
+// dist/overlay/ as the last `build:overlay` wrote it (#427).
+const outRoot = mkdtempSync(path.join(tmpdir(), 'lc-build-overlays-'));
 const run = (...args) =>
-  execFileSync(process.execPath, ['tools/build-overlays.mjs', ...args], { encoding: 'utf8' });
+  execFileSync(process.execPath, ['tools/build-overlays.mjs', `--out-dir=${outRoot}`, ...args], {
+    encoding: 'utf8',
+  });
+
+test('the CLI writes only into --out-dir', () => {
+  const stdout = run('all');
+  const built = stdout.split('\n').filter((line) => line.startsWith('Built '));
+
+  assert.equal(built.length, 3);
+  for (const line of built) {
+    assert.ok(line.startsWith(`Built ${outRoot}/`), `${line} is outside --out-dir`);
+  }
+});
 
 test('the docker target is the plain front controller', () => {
   run('docker');
 
-  const out = readFileSync('dist/overlay/docker/.htaccess', 'utf8');
+  const out = readFileSync(path.join(outRoot, 'docker', '.htaccess'), 'utf8');
   const frontController = readFileSync('config/htaccess/site.htaccess', 'utf8').trimEnd();
 
   // The Laravel dispatch block lives in the template now, so there is nothing
@@ -125,22 +142,20 @@ test('woff2 has an explicit MIME type, or this host serves it as text/plain', ()
 });
 
 test('docker is not part of the default (server) run', () => {
-  // This invokes the real CLI with no args, so it also rebuilds the actual
-  // dist/overlay/{test,qa,prod} server overlays as a side effect (reading
-  // .env.test/.env.qa and copying git-ignored staging/*/.htpasswd files if
-  // present). dist/ is git-ignored, so this is harmless, just worth knowing.
   const stdout = run();
-  assert.doesNotMatch(stdout, /dist\/overlay\/docker/);
+  assert.doesNotMatch(stdout, /\/docker\//);
+  assert.match(stdout, /\/prod\//);
 });
 
 test('docker is not part of an `all` run either', () => {
   const stdout = run('all');
-  assert.doesNotMatch(stdout, /dist\/overlay\/docker/);
+  assert.doesNotMatch(stdout, /\/docker\//);
+  assert.match(stdout, /\/prod\//);
 });
 
-test('the docker run does not print the server upload hint', () => {
-  const stdout = run('docker');
-  assert.doesNotMatch(stdout, /Upload each env overlay/);
+test('only a server run prints the put-overlay hint', () => {
+  assert.match(run('prod'), /put-overlay:<env>/);
+  assert.doesNotMatch(run('docker'), /put-overlay:<env>/);
 });
 
 /** The RewriteCond lines bound to the SPA fallback, nearest first. */

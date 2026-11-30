@@ -1,14 +1,17 @@
 // tools/put-overlay.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync, execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { generateOverlay } from './build-overlays.mjs';
 import {
   parseArgs,
   hasUnsubstitutedAuthPath,
   hasPostCutoverRules,
-  planOverlay,
+  overlayToUpload,
+  uncommittedSources,
   backupFilePath,
   putOverlay,
 } from './put-overlay.mjs';
@@ -47,7 +50,7 @@ test('hasUnsubstitutedAuthPath: a substituted directive is fine', () => {
   assert.equal(hasUnsubstitutedAuthPath(text), false);
 });
 
-// build-overlays.mjs substitutes ONLY the quoted directive value and leaves the
+// generateOverlay() substitutes ONLY the quoted directive value and leaves the
 // bare token in its NOTE comment. A bare-token check would refuse every
 // correctly built test/qa overlay — the exact bug this test locks out.
 test('hasUnsubstitutedAuthPath: the bare token in a comment is NOT a refusal', () => {
@@ -68,7 +71,7 @@ test('hasUnsubstitutedAuthPath: an overlay with no auth block is fine (prod)', (
 
 // Pins the guard to the real tracked template, not just inline fixtures: if
 // someone ever unquotes the AuthUserFile directive in staging/test/.htaccess,
-// build-overlays.mjs silently stops substituting it AND this guard silently
+// generateOverlay() silently stops substituting it AND this guard silently
 // stops catching it — with every test above still green, since none of them
 // reads the actual file.
 test('hasUnsubstitutedAuthPath: matches the real tracked staging/test/.htaccess template', () => {
@@ -98,37 +101,118 @@ test('hasPostCutoverRules: the API dispatch alone, without the SPA fallback, sti
   assert.equal(hasPostCutoverRules(text), false);
 });
 
-// `exists` is injected so these stay pure — no temp directories needed.
-const existsIn = (names) => (p) => names.includes(p);
+/** A copy of the overlay sources in a fresh directory, standing in for a checkout. */
+function sourceTree() {
+  const root = mkdtempSync(path.join(tmpdir(), 'lc-put-overlay-src-'));
+  for (const file of [
+    'config/htaccess/site.htaccess',
+    'staging/test/.htaccess',
+    'staging/test/robots.txt',
+  ]) {
+    mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+    cpSync(file, path.join(root, file));
+  }
+  return root;
+}
 
-test('planOverlay: .htaccess plus robots.txt when both exist', () => {
-  const exists = existsIn(['dist/overlay/test/.htaccess', 'dist/overlay/test/robots.txt']);
-  assert.deepEqual(planOverlay('dist/overlay/test', exists), {
-    files: ['.htaccess', 'robots.txt'],
+// #427: dist/overlay/ is git-ignored and any test run rewrites it, so the
+// file there may come from another branch's template.
+test('overlayToUpload: ignores a stale dist/overlay/ and uses what the sources generate', () => {
+  const root = sourceTree();
+  mkdirSync(path.join(root, 'dist/overlay/prod'), { recursive: true });
+  writeFileSync(path.join(root, 'dist/overlay/prod/.htaccess'), '# a branch experiment\n');
+
+  const { files } = overlayToUpload('prod', { root });
+
+  assert.equal(files['.htaccess'], readFileSync('config/htaccess/site.htaccess', 'utf8').trimEnd() + '\n');
+});
+
+test('overlayToUpload: test gets .htaccess and robots.txt, with HTPASSWD_PATH filled in', () => {
+  const { files } = overlayToUpload('test', { root: sourceTree(), htpasswdPath: '/home/x/.htpasswd' });
+
+  assert.deepEqual(Object.keys(files).sort(), ['.htaccess', 'robots.txt']);
+  assert.ok(files['.htaccess'].includes('AuthUserFile "/home/x/.htpasswd"'));
+  assert.equal(hasUnsubstitutedAuthPath(files['.htaccess']), false);
+  assert.ok(hasPostCutoverRules(files['.htaccess']));
+});
+
+// .htpasswd is credentials and stays hand-placed; a local copy must not pull
+// it into the upload set.
+test('overlayToUpload: never includes .htpasswd, even when one exists locally', () => {
+  const root = sourceTree();
+  writeFileSync(path.join(root, 'staging/test/.htpasswd'), 'user:hash\n');
+
+  assert.ok(generateOverlay('test', { root }).files['.htpasswd'], 'the fixture must carry a .htpasswd');
+  assert.equal(overlayToUpload('test', { root }).files['.htpasswd'], undefined);
+});
+
+/** sourceTree() committed into a throwaway git repository. */
+function committedSourceTree() {
+  const root = sourceTree();
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], {
+      cwd: root,
+      stdio: 'ignore',
+    });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'sources');
+  return root;
+}
+
+test('uncommittedSources: clean after a commit, and names a changed template', () => {
+  const root = committedSourceTree();
+  assert.deepEqual(uncommittedSources('test', { cwd: root }), []);
+
+  writeFileSync(path.join(root, 'config/htaccess/site.htaccess'), '# edited\n', { flag: 'a' });
+  const dirty = uncommittedSources('test', { cwd: root });
+  assert.equal(dirty.length, 1);
+  assert.match(dirty[0], /config\/htaccess\/site\.htaccess/);
+});
+
+test("uncommittedSources: a change to another environment's auth block does not count", () => {
+  const root = committedSourceTree();
+  writeFileSync(path.join(root, 'staging/test/.htaccess'), '# edited\n', { flag: 'a' });
+
+  assert.equal(uncommittedSources('test', { cwd: root }).length, 1);
+  assert.deepEqual(uncommittedSources('prod', { cwd: root }), []);
+});
+
+/** Runs the real CLI in `cwd` with no FTP settings in reach. */
+function runCli(cwd, target) {
+  const env = { ...process.env };
+  for (const key of ['FTP_HOST', 'FTP_USER', 'FTP_PASS', 'FTP_DIR', 'HTPASSWD_PATH']) delete env[key];
+  return spawnSync(process.execPath, [path.resolve('tools/put-overlay.mjs'), target], {
+    cwd,
+    env,
+    encoding: 'utf8',
   });
+}
+
+test('CLI: exits 2 when the template has uncommitted changes', () => {
+  const root = committedSourceTree();
+  writeFileSync(path.join(root, 'config/htaccess/site.htaccess'), '# edited\n', { flag: 'a' });
+
+  const run = runCli(root, 'prod');
+  assert.equal(run.status, 2, run.stderr);
+  assert.match(run.stderr, /uncommitted changes/);
 });
 
-test('planOverlay: robots.txt is optional (prod emits none)', () => {
-  const exists = existsIn(['dist/overlay/prod/.htaccess']);
-  assert.deepEqual(planOverlay('dist/overlay/prod', exists), { files: ['.htaccess'] });
+test('CLI: exits 2 when staging/<env>/.htaccess has uncommitted changes', () => {
+  const root = committedSourceTree();
+  writeFileSync(path.join(root, 'staging/test/.htaccess'), '# edited\n', { flag: 'a' });
+
+  const run = runCli(root, 'test');
+  assert.equal(run.status, 2, run.stderr);
+  assert.match(run.stderr, /staging\/test\/\.htaccess/);
 });
 
-// .htpasswd is credentials and stays hand-placed; its presence must not pull it
-// into the upload set.
-test('planOverlay: never includes .htpasswd', () => {
-  const exists = existsIn([
-    'dist/overlay/test/.htaccess',
-    'dist/overlay/test/robots.txt',
-    'dist/overlay/test/.htpasswd',
-  ]);
-  assert.deepEqual(planOverlay('dist/overlay/test', exists).files, ['.htaccess', 'robots.txt']);
-});
-
-test('planOverlay: a missing .htaccess is an error, not an empty upload', () => {
-  const result = planOverlay('dist/overlay/test', existsIn([]));
-  assert.equal(result.files, undefined);
-  assert.match(result.error, /dist\/overlay\/test\/\.htaccess not found/);
-  assert.match(result.error, /npm run build:overlay/);
+// The other side of the two tests above: with clean sources the guard lets the
+// run through, which then stops on the missing FTP settings.
+test('CLI: clean sources pass the guard', () => {
+  const run = runCli(committedSourceTree(), 'test');
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /Missing FTP settings/);
 });
 
 test('backupFilePath: lands outside dist/overlay/, timestamped and filesystem-safe', () => {
@@ -169,28 +253,26 @@ test('backupFilePath: a dry-run path and a real path never collide, even for the
   assert.notEqual(backupFilePath('test', false, now), backupFilePath('test', true, now));
 });
 
-// putOverlay's post-upload size check (see below) genuinely stats the local
-// .htaccess, so any test exercising a real (non-dry-run) upload needs one on
-// disk — same mkdtempSync-fixture pattern as tools/deploy/local.test.mjs, not
-// a fake node:fs.
 const HTACCESS_CONTENT = '# fixture .htaccess\n';
 const HTACCESS_SIZE = Buffer.byteLength(HTACCESS_CONTENT);
+const FILES = { '.htaccess': HTACCESS_CONTENT, 'robots.txt': 'User-agent: *\n' };
 
-function overlayFixture() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'lc-put-overlay-'));
-  writeFileSync(path.join(dir, '.htaccess'), HTACCESS_CONTENT);
-  return dir;
+async function drain(stream) {
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return Buffer.concat(chunks).toString('utf8');
 }
 
-// A stub standing in for basic-ftp's Client: records calls, fails on demand.
-// `remoteSize` backs the fake `size()` used by the post-upload verification
-// and defaults to matching the fixture's real .htaccess size, so tests that
-// aren't about the size check don't have to think about it.
-function fakeClient({ failDownload = null, failUpload = null, remoteSize = HTACCESS_SIZE } = {}) {
-  const calls = { downloads: [], uploads: [] };
+// A stub standing in for basic-ftp's Client: records every call in order,
+// fails on demand. `sizes` maps a remote path to what `size()` answers; any
+// other path answers the size of what was last uploaded or renamed there.
+function fakeClient({ failDownload = null, failUpload = null, failRename = false, sizes = {} } = {}) {
+  const calls = [];
+  const remote = new Map();
   return {
     calls,
-    async downloadTo(local, remote) {
+    remote,
+    async downloadTo(local, from) {
       if (failDownload === 'notfound') {
         const err = new Error('550 No such file or directory.');
         err.code = 550;
@@ -207,47 +289,129 @@ function fakeClient({ failDownload = null, failUpload = null, remoteSize = HTACC
       if (failDownload === 'transport') {
         throw new Error('ECONNRESET: connection reset by peer');
       }
-      calls.downloads.push({ local, remote });
+      calls.push({ op: 'download', local, remote: from });
     },
-    async uploadFrom(local, remote) {
-      if (failUpload && remote.endsWith(failUpload)) {
-        throw new Error('553 Permission denied');
+    async uploadFrom(source, to) {
+      if (failUpload && to.endsWith(failUpload)) {
+        throw new Error('ECONNRESET: connection reset by peer');
       }
-      calls.uploads.push({ local, remote });
+      calls.push({ op: 'upload', remote: to });
+      remote.set(to, await drain(source));
     },
-    async size() {
-      return remoteSize;
+    async rename(from, to) {
+      if (failRename) {
+        throw new Error('553 Rename failed.');
+      }
+      calls.push({ op: 'rename', from, to });
+      remote.set(to, remote.get(from));
+      remote.delete(from);
+    },
+    async size(at) {
+      return at in sizes ? sizes[at] : Buffer.byteLength(remote.get(at) ?? '');
     },
   };
 }
 
 const noop = () => {};
+const writesTo = (client, target) =>
+  client.calls.filter((c) => (c.op === 'upload' && c.remote === target) || (c.op === 'rename' && c.to === target));
 
 test('putOverlay: backs up the live .htaccess before uploading anything, and reports both flags true', async () => {
-  const localDir = overlayFixture();
   const client = fakeClient();
   const backupPath = 'dist/htaccess-backups/test-fixture.htaccess';
-  const result = await putOverlay({
-    client,
-    remoteRoot: '/public_html/staging/test.lescanetons.org',
-    localDir,
-    files: ['.htaccess', 'robots.txt'],
-    backupPath,
-    dryRun: false,
-    log: noop,
-  });
-  assert.deepEqual(client.calls.downloads, [
-    { local: backupPath, remote: '/public_html/staging/test.lescanetons.org/.htaccess' },
+  const root = '/public_html/staging/test.lescanetons.org';
+  const result = await putOverlay({ client, remoteRoot: root, files: FILES, backupPath, dryRun: false, log: noop });
+
+  assert.deepEqual(client.calls[0], { op: 'download', local: backupPath, remote: `${root}/.htaccess` });
+  assert.deepEqual(client.calls.slice(1), [
+    { op: 'upload', remote: `${root}/robots.txt` },
+    { op: 'upload', remote: `${root}/.htaccess.new` },
+    { op: 'rename', from: `${root}/.htaccess.new`, to: `${root}/.htaccess` },
   ]);
-  // .htaccess LAST — see the ordering test below for why.
-  assert.deepEqual(
-    client.calls.uploads.map((u) => u.remote),
-    [
-      '/public_html/staging/test.lescanetons.org/robots.txt',
-      '/public_html/staging/test.lescanetons.org/.htaccess',
-    ]
-  );
+  assert.equal(client.remote.get(`${root}/.htaccess`), HTACCESS_CONTENT);
+  assert.equal(client.remote.get(`${root}/robots.txt`), FILES['robots.txt']);
   assert.deepEqual(result, { htaccessUploaded: true, backedUp: true });
+});
+
+// #427: the live .htaccess is the one file that takes the whole site down.
+// A connection dropped mid-upload must leave it as it was.
+test('putOverlay: a failure mid-upload never writes to the live .htaccess', async () => {
+  const client = fakeClient({ failUpload: '.htaccess.new' });
+  await assert.rejects(
+    putOverlay({
+      client,
+      remoteRoot: '/root',
+      files: FILES,
+      backupPath: 'dist/htaccess-backups/test-midupload.htaccess',
+      dryRun: false,
+      log: noop,
+    }),
+    (err) => {
+      assert.equal(err.htaccessUploaded, false);
+      assert.equal(err.backedUp, true);
+      return true;
+    }
+  );
+  assert.deepEqual(writesTo(client, '/root/.htaccess'), []);
+});
+
+// This host is known to truncate transfers (see tools/deploy/ftp.mjs's verify
+// phase). A short .htaccess.new is caught before it can replace the live one.
+test('putOverlay: a truncated .htaccess.new is never renamed over the live file', async () => {
+  const client = fakeClient({ sizes: { '/root/.htaccess.new': HTACCESS_SIZE - 1 } });
+  await assert.rejects(
+    putOverlay({
+      client,
+      remoteRoot: '/root',
+      files: FILES,
+      backupPath: 'dist/htaccess-backups/test-truncated.htaccess',
+      dryRun: false,
+      log: noop,
+    }),
+    (err) => {
+      assert.match(err.message, /size mismatch/);
+      assert.match(err.message, /was not touched/);
+      assert.equal(err.htaccessUploaded, false);
+      return true;
+    }
+  );
+  assert.deepEqual(writesTo(client, '/root/.htaccess'), []);
+});
+
+test('putOverlay: a refused rename leaves the live file alone and says so', async () => {
+  const client = fakeClient({ failRename: true });
+  await assert.rejects(
+    putOverlay({
+      client,
+      remoteRoot: '/root',
+      files: FILES,
+      backupPath: 'dist/htaccess-backups/test-rename.htaccess',
+      dryRun: false,
+      log: noop,
+    }),
+    (err) => {
+      assert.match(err.message, /refused to rename \.htaccess\.new over \.htaccess/);
+      assert.match(err.message, /553 Rename failed/);
+      assert.equal(err.htaccessUploaded, false);
+      return true;
+    }
+  );
+  assert.deepEqual(writesTo(client, '/root/.htaccess'), []);
+});
+
+// After the rename the live file is measured again: a server that "renamed"
+// without replacing would otherwise pass unnoticed.
+test('putOverlay: a live .htaccess of the wrong size after the rename names the backup', async () => {
+  const client = fakeClient({ sizes: { '/root/.htaccess': 3 } });
+  const backupPath = 'dist/htaccess-backups/test-after-rename.htaccess';
+  await assert.rejects(
+    putOverlay({ client, remoteRoot: '/root', files: FILES, backupPath, dryRun: false, log: noop }),
+    (err) => {
+      assert.ok(err.message.includes(backupPath));
+      assert.equal(err.htaccessUploaded, true);
+      return true;
+    }
+  );
 });
 
 // A brand-new server has no live .htaccess yet — a real, documented
@@ -255,22 +419,19 @@ test('putOverlay: backs up the live .htaccess before uploading anything, and rep
 // reply is logged too, so an operator sees exactly what the server said
 // rather than trusting this tool's interpretation of it.
 test('putOverlay: a missing live .htaccess (new environment) logs the raw reply and proceeds', async () => {
-  const localDir = overlayFixture();
   const client = fakeClient({ failDownload: 'notfound' });
   const logs = [];
   const result = await putOverlay({
     client,
     remoteRoot: '/root',
-    localDir,
-    files: ['.htaccess'],
+    files: { '.htaccess': HTACCESS_CONTENT },
     backupPath: 'dist/htaccess-backups/new-env.htaccess',
     dryRun: false,
     log: (m) => logs.push(m),
   });
-  assert.equal(client.calls.downloads.length, 0);
   assert.ok(logs.some((m) => /no live \.htaccess on the server/.test(m)));
   assert.ok(logs.some((m) => m.includes('550 No such file or directory.')));
-  assert.equal(client.calls.uploads.length, 1);
+  assert.equal(client.remote.get('/root/.htaccess'), HTACCESS_CONTENT);
   assert.deepEqual(result, { htaccessUploaded: true, backedUp: false });
 });
 
@@ -279,14 +440,12 @@ test('putOverlay: a missing live .htaccess (new environment) logs the raw reply 
 // a plain failure, it exits 2. It also carries htaccessUploaded/backedUp so
 // main() can report state without parsing log prose.
 test('putOverlay: a genuine backup failure (not "no such file") refuses and uploads nothing', async () => {
-  const localDir = overlayFixture();
   const client = fakeClient({ failDownload: 'transport' });
   await assert.rejects(
     putOverlay({
       client,
       remoteRoot: '/root',
-      localDir,
-      files: ['.htaccess'],
+      files: FILES,
       backupPath: 'dist/htaccess-backups/test.htaccess',
       dryRun: false,
       log: noop,
@@ -299,7 +458,7 @@ test('putOverlay: a genuine backup failure (not "no such file") refuses and uplo
       return true;
     }
   );
-  assert.equal(client.calls.uploads.length, 0);
+  assert.deepEqual(client.calls, []);
 });
 
 // A 550 reply is ALSO used for "permission denied" (RFC 959 does not give it
@@ -308,14 +467,12 @@ test('putOverlay: a genuine backup failure (not "no such file") refuses and uplo
 // environment" and overwrite it with no backup. The reply TEXT is what tells
 // the two apart.
 test('putOverlay: a 550 that reads like permission-denied still refuses hard, not "new environment"', async () => {
-  const localDir = overlayFixture();
   const client = fakeClient({ failDownload: 'permission' });
   await assert.rejects(
     putOverlay({
       client,
       remoteRoot: '/root',
-      localDir,
-      files: ['.htaccess'],
+      files: FILES,
       backupPath: 'dist/htaccess-backups/test-permission.htaccess',
       dryRun: false,
       log: noop,
@@ -328,111 +485,33 @@ test('putOverlay: a 550 that reads like permission-denied still refuses hard, no
       return true;
     }
   );
-  assert.equal(client.calls.uploads.length, 0);
+  assert.deepEqual(client.calls, []);
 });
 
-test('putOverlay: dry-run backs up but uploads nothing, and reports htaccessUploaded false', async () => {
-  const client = fakeClient();
+test('putOverlay: dry-run backs up but uploads nothing and skips the size checks', async () => {
+  // Sizes that would fail both checks if they ran.
+  const client = fakeClient({ sizes: { '/root/.htaccess.new': 1, '/root/.htaccess': 1 } });
   const result = await putOverlay({
     client,
-    remoteRoot: '/public_html/staging/test.lescanetons.org',
-    localDir: 'dist/overlay/test',
-    files: ['.htaccess', 'robots.txt'],
+    remoteRoot: '/root',
+    files: FILES,
     backupPath: 'dist/htaccess-backups/dry-run/test-fixture.htaccess',
     dryRun: true,
     log: noop,
   });
-  assert.equal(client.calls.downloads.length, 1);
-  assert.equal(client.calls.uploads.length, 0);
+  assert.deepEqual(client.calls.map((c) => c.op), ['download']);
   assert.deepEqual(result, { htaccessUploaded: false, backedUp: true });
 });
 
 // .htaccess goes LAST: robots.txt landing first is harmless, but .htaccess is
-// what flips the routing. If a later upload fails, .htaccess itself has still
-// either fully landed or never been touched, never half-written.
-test('putOverlay: uploads .htaccess last so routing flips only once', async () => {
-  const localDir = overlayFixture();
-  const client = fakeClient();
-  await putOverlay({
-    client,
-    remoteRoot: '/root',
-    localDir,
-    files: ['.htaccess', 'robots.txt'],
-    backupPath: 'dist/htaccess-backups/test-order.htaccess',
-    dryRun: false,
-    log: noop,
-  });
-  assert.equal(client.calls.uploads.at(-1).remote, '/root/.htaccess');
-});
-
-test('putOverlay: verifies the uploaded .htaccess size matches the local file', async () => {
-  const localDir = overlayFixture();
-  const client = fakeClient({ remoteSize: HTACCESS_SIZE });
-  const logs = [];
-  await putOverlay({
-    client,
-    remoteRoot: '/root',
-    localDir,
-    files: ['.htaccess'],
-    backupPath: 'dist/htaccess-backups/test-verify-ok.htaccess',
-    dryRun: false,
-    log: (m) => logs.push(m),
-  });
-  assert.ok(logs.some((m) => /verified \.htaccess/.test(m)));
-});
-
-// This host is known to truncate transfers (see tools/deploy/ftp.mjs's verify
-// phase) — an unverified .htaccess is the one file that 500s the entire site.
-test('putOverlay: throws on a truncated .htaccess upload (size mismatch) and names the backup', async () => {
-  const localDir = overlayFixture();
-  const client = fakeClient({ remoteSize: HTACCESS_SIZE - 1 });
-  const backupPath = 'dist/htaccess-backups/test-truncated.htaccess';
-  await assert.rejects(
-    putOverlay({
-      client,
-      remoteRoot: '/root',
-      localDir,
-      files: ['.htaccess'],
-      backupPath,
-      dryRun: false,
-      log: noop,
-    }),
-    (err) => {
-      assert.match(err.message, /size mismatch/);
-      assert.ok(err.message.includes(backupPath));
-      // .htaccess DID land on the server (just possibly corrupt) — the
-      // operator-facing failure banner needs this to say "the site IS on the
-      // new routing", not "unchanged".
-      assert.equal(err.htaccessUploaded, true);
-      assert.equal(err.backedUp, true);
-      return true;
-    }
-  );
-});
-
-test('putOverlay: dry-run skips the size check entirely (nothing was uploaded to verify)', async () => {
-  const client = fakeClient({ remoteSize: 999999 }); // would fail the check if it ran
-  await putOverlay({
-    client,
-    remoteRoot: '/root',
-    localDir: 'dist/overlay/test',
-    files: ['.htaccess'],
-    backupPath: 'dist/htaccess-backups/dry-run/test-size-skip.htaccess',
-    dryRun: true,
-    log: noop,
-  });
-  // No throw = the mismatched remoteSize was never consulted under dry-run.
-});
-
+// what flips the routing.
 test('putOverlay: a failed robots.txt upload rejects before .htaccess is ever attempted', async () => {
-  const localDir = overlayFixture();
   const client = fakeClient({ failUpload: 'robots.txt' });
   await assert.rejects(
     putOverlay({
       client,
       remoteRoot: '/root',
-      localDir,
-      files: ['.htaccess', 'robots.txt'],
+      files: FILES,
       backupPath: 'dist/htaccess-backups/test-fail-robots.htaccess',
       dryRun: false,
       log: noop,
@@ -445,29 +524,5 @@ test('putOverlay: a failed robots.txt upload rejects before .htaccess is ever at
       return true;
     }
   );
-  assert.equal(client.calls.uploads.some((u) => u.remote.endsWith('.htaccess')), false);
-});
-
-test('putOverlay: a failed .htaccess upload rejects after robots.txt already landed', async () => {
-  const localDir = overlayFixture();
-  const client = fakeClient({ failUpload: '.htaccess' });
-  await assert.rejects(
-    putOverlay({
-      client,
-      remoteRoot: '/root',
-      localDir,
-      files: ['.htaccess', 'robots.txt'],
-      backupPath: 'dist/htaccess-backups/test-fail-htaccess.htaccess',
-      dryRun: false,
-      log: noop,
-    }),
-    (err) => {
-      // uploadFrom threw before "uploaded .htaccess" was ever logged, so the
-      // routing has NOT flipped either — same reasoning as the robots.txt case.
-      assert.equal(err.htaccessUploaded, false);
-      assert.equal(err.backedUp, true);
-      return true;
-    }
-  );
-  assert.equal(client.calls.uploads.some((u) => u.remote.endsWith('robots.txt')), true);
+  assert.equal(client.calls.some((c) => c.op !== 'download'), false);
 });
