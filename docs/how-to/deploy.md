@@ -13,10 +13,9 @@ Three servers on `easy-hebergement.net`, one build for all of them:
 | QA | When you dispatch `Deploy QA` with a tag | Behind Basic Auth |
 | PROD | When you dispatch `Deploy PROD` with a tag | Refuses a commit that QA is not running |
 
-QA and PROD still run the old server-rendered site until their cutover. Until
-then, read [the cutover trap](../traps.md#a-deploy-alone-does-not-turn-a-server-over--it-breaks-it)
-before you deploy to either, and never run `npm run put-overlay:qa` or `:prod`
-on its own.
+QA and PROD still run the old server-rendered site until their cutover, which
+follows [Cutting a server over](../../staging/README.md#cutting-a-server-over).
+Never run `npm run put-overlay:qa` or `:prod` outside that procedure.
 
 ## Ship a change to TEST
 

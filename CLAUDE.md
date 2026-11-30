@@ -86,15 +86,16 @@ deploy CLI, `_api/.env` provisioning, migrations and recovery. ADRs 0004 to
   `api/.env.example` in the same commit as the code that reads it, and an
   optional setting goes into `api/config/*.php`, **never** into
   `api/.env.example`, where it would refuse every server's next deploy.
-- **QA and PROD still run the old server-rendered site** until their cutover.
-  Do not run `npm run put-overlay:qa` or `:prod` on their own: the template
-  falls back to an `index.html` those servers do not have. The overlay and the
-  artifact move together.
+- **QA and PROD still run the old server-rendered site** until their cutover,
+  which follows "Cutting a server over" in `staging/README.md`. Never run
+  `npm run put-overlay:qa` or `:prod` outside that procedure: the template
+  falls back to an `index.html` those servers do not have.
 
 ### Migrations
 
-Laravel owns the schema; migrations live in `api/database/migrations/` and
-start from an empty database. ADRs 0008 and 0030.
+Laravel owns the schema; migrations live in `api/database/migrations/`. On QA
+and PROD their first run drops the old site's tables (ADR 0015), so a cutover
+needs a database export first. ADRs 0008 and 0030.
 
 - **They run on the first request after a deploy**, through
   `App\Http\Middleware\RunPendingMigrations` (in the `api` and `web` groups,
