@@ -38,10 +38,10 @@ The protected set is `PROTECTED_PATHS` in `tools/deploy/preflight.mjs`: `.htacce
 
 Each server gets them another way:
 
-- `npm run build:overlay` generates `.htaccess` and `robots.txt` per environment into
-  `dist/overlay/<env>/`, filling in the `.htpasswd` path from the git-ignored
-  `.env.<env>`. `npm run put-overlay:<env>` places them, after backing up the live
-  file.
+- `npm run put-overlay:<env>` generates `.htaccess` and `robots.txt` from the
+  checked-out commit, filling in the `.htpasswd` path from the git-ignored
+  `.env.<env>`, and places them after backing up the live file. `npm run
+  build:overlay` writes the same files into `dist/overlay/<env>/` for reading.
 - `_api/.env` is always placed by hand.
 
 Before uploading, the deploy fetches the server's `_api/.env` and compares its set of

@@ -157,7 +157,7 @@ migration that changes data also has its own test; see
 | Test | Fails when |
 | --- | --- |
 | `build-overlays.test.mjs` | The `.htaccess` template loses the `/api` dispatch, its order, `[L]`, or the fallback's guards. Any of those takes the whole site down |
-| `put-overlay.test.mjs` | An overlay would upload with an unsubstituted path, or without the post-cutover rules |
+| `put-overlay.test.mjs` | An overlay would upload with an unsubstituted path, without the post-cutover rules, from a stale `dist/overlay/`, from uncommitted sources, or straight onto the live `.htaccess` |
 | `all-green.test.mjs` | A CI job is not covered by `all-green`, or `deploy-test` would skip silently |
 | `artifact-excludes.test.mjs` | Logs, `.env`, seeders or untracked files would reach the artifact |
 | `screenshot-pages.test.mjs` | A route in `routes.tsx` is missing from `web/screenshots/pages.json`, or an entry points nowhere |

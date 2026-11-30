@@ -2,8 +2,7 @@
 // mostly the per-environment server files (test / qa / prod) that differ per
 // server and therefore must NOT travel with the promoted code artifact
 // (public/), plus one local-only target (docker). Output goes to
-// dist/overlay/<env>/; server overlays are ready to upload once per server
-// (and again only when config/htaccess/site.htaccess or the auth block changes).
+// dist/overlay/<env>/, or to the directory given with --out-dir=<dir>.
 //
 //   test / qa : .htaccess = staging auth block + the current site.htaccess
 //               front controller (auto-merged), staging robots.txt (noindex),
@@ -13,17 +12,18 @@
 //               artifact (feeds the local Docker document root), not a server
 //               overlay — never uploaded anywhere.
 //
+// tools/put-overlay.mjs does not read this tool's output. It calls
+// generateOverlay() itself at upload time, so a server always gets what the
+// checked-out template generates (#427).
+//
 // config.php is deliberately NOT emitted — it is server-owned and set by hand.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { loadDotEnv } from './dotenv.mjs';
 
-// HTPASSWD_PATH is a uniform key across the per-env files (.env.test / .env.qa),
-// so it is loaded per-env inside mergedHtaccess() below — this tool processes
-// several envs in one run, and loadDotEnv is first-wins, so a top-level load
-// would let the first env's value stick for the others.
-
-const ENVS = ['test', 'qa', 'prod'];
+export const ENVS = ['test', 'qa', 'prod'];
 // `docker` is not a server. It generates the local Docker document root's
 // .htaccess into dist/overlay/docker/, which docker-compose.yml bind-mounts.
 // It used to merge a Laravel API dispatch block onto the template; that block
@@ -37,22 +37,25 @@ const ENVS = ['test', 'qa', 'prod'];
 const LOCAL = ['docker'];
 const ALL = [...ENVS, ...LOCAL];
 
-const requested = process.argv.slice(2).filter((a) => a !== 'all');
-const targets = requested.length ? requested : ENVS;
+const TEMPLATE = 'config/htaccess/site.htaccess';
 
-const unknown = targets.filter((e) => !ALL.includes(e));
-if (unknown.length) {
-  console.error(
-    `Unknown environment(s): ${unknown.join(', ')}. ` +
-      `Use: ${ENVS.join(' | ')} | all (servers), or ${LOCAL.join(' | ')} (local Docker document root)`
-  );
-  process.exit(1);
+/** Environments whose overlay carries a staging auth block and robots.txt. */
+const isStaging = (env) => env === 'test' || env === 'qa';
+
+/**
+ * The tracked files an environment's overlay is generated from, relative to
+ * the repository root. put-overlay refuses to upload while any of them has
+ * uncommitted changes. .htpasswd and the .env files are left out: they are
+ * git-ignored by design.
+ */
+export function overlaySources(env) {
+  return isStaging(env)
+    ? [TEMPLATE, `staging/${env}/.htaccess`, `staging/${env}/robots.txt`]
+    : [TEMPLATE];
 }
 
-const frontController = readFileSync('config/htaccess/site.htaccess', 'utf8').trimEnd();
-
 /** Appends the built front controller, with its generated-from banner, after `block`. */
-function withFrontController(block) {
+function withFrontController(block, frontController) {
   return (
     `${block.trimEnd()}\n\n` +
     '# ---------------------------------------------------------------------------\n' +
@@ -63,58 +66,107 @@ function withFrontController(block) {
   );
 }
 
-/** test/qa .htaccess: auth overlay first, then the built front controller. */
-function mergedHtaccess(env) {
-  let auth = readFileSync(`staging/${env}/.htaccess`, 'utf8').trimEnd();
+/**
+ * The overlay for one environment, in memory: `files` maps each file name to
+ * its content. `htpasswdPath` fills the AuthUserFile placeholder of the
+ * test/qa auth block; without it the placeholder stays and `warnings` says so.
+ * `root` is the repository root the sources are read from.
+ */
+export function generateOverlay(env, { root = '.', htpasswdPath } = {}) {
+  const read = (file) => readFileSync(path.join(root, file), 'utf8');
+  const frontController = read(TEMPLATE).trimEnd();
+  const warnings = [];
+
+  if (!isStaging(env)) {
+    // prod and docker: no robots.txt. prod is meant to be crawled, and with
+    // none on disk the SPA fallback lets /robots.txt answer a real 404, which a
+    // crawler reads as "nothing disallowed". The local stack is not crawled.
+    return { files: { '.htaccess': `${frontController}\n` }, warnings };
+  }
+
+  let auth = read(`staging/${env}/.htaccess`).trimEnd();
   if (auth.includes('__HTPASSWD_PATH__')) {
-    // Read HTPASSWD_PATH fresh from THIS env's file. Delete first: loadDotEnv is
-    // first-wins, so a value loaded for a previous env in the loop would stick.
-    delete process.env.HTPASSWD_PATH;
-    loadDotEnv(`.env.${env}`);
-    loadDotEnv('.env');
-    const real = process.env.HTPASSWD_PATH;
-    if (real) {
+    if (htpasswdPath) {
       // Replace only the quoted directive value (AuthUserFile "__HTPASSWD_PATH__"),
       // leaving the bare token in the explanatory NOTE comment intact.
-      auth = auth.split('"__HTPASSWD_PATH__"').join(`"${real}"`);
+      auth = auth.split('"__HTPASSWD_PATH__"').join(`"${htpasswdPath}"`);
     } else {
-      console.warn(
-        `  ! HTPASSWD_PATH not set in .env.${env} — leaving __HTPASSWD_PATH__ ` +
+      warnings.push(
+        `HTPASSWD_PATH not set in .env.${env} — leaving __HTPASSWD_PATH__ ` +
           `placeholder in ${env}/.htaccess (set it there, or fill the path on the server).`
       );
     }
   }
-  return withFrontController(auth);
+
+  const files = {
+    '.htaccess': withFrontController(auth, frontController),
+    'robots.txt': read(`staging/${env}/robots.txt`),
+  };
+  const htpasswd = `staging/${env}/.htpasswd`;
+  if (existsSync(path.join(root, htpasswd))) {
+    files['.htpasswd'] = read(htpasswd);
+  }
+  return { files, warnings };
 }
 
-for (const env of targets) {
-  const outDir = `dist/overlay/${env}`;
-  rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(outDir, { recursive: true });
+/**
+ * HTPASSWD_PATH as `.env.<env>` (then `.env`) sets it. Deletes first: this tool
+ * processes several envs in one run and loadDotEnv is first-wins, so a value
+ * loaded for a previous env in the loop would otherwise stick.
+ */
+function htpasswdPathFor(env) {
+  delete process.env.HTPASSWD_PATH;
+  loadDotEnv(`.env.${env}`);
+  loadDotEnv('.env');
+  return process.env.HTPASSWD_PATH;
+}
 
-  if (LOCAL.includes(env)) {
-    // The Laravel dispatch block now lives in the template itself, so the
-    // docker overlay is just the front controller — same as prod. No robots.txt:
-    // the local stack is not crawled.
-    writeFileSync(`${outDir}/.htaccess`, `${frontController}\n`);
-  } else if (env === 'prod') {
-    // No robots.txt: prod is meant to be crawled, and with none on disk the
-    // SPA fallback lets /robots.txt answer a real 404, which a crawler reads as
-    // "nothing disallowed".
-    writeFileSync(`${outDir}/.htaccess`, `${frontController}\n`);
-  } else {
-    writeFileSync(`${outDir}/.htaccess`, mergedHtaccess(env));
-    cpSync(`staging/${env}/robots.txt`, `${outDir}/robots.txt`);
-    const htpasswd = `staging/${env}/.htpasswd`;
-    if (existsSync(htpasswd)) {
-      cpSync(htpasswd, `${outDir}/.htpasswd`);
+function main(argv) {
+  let outRoot = 'dist/overlay';
+  const requested = [];
+  for (const arg of argv) {
+    if (arg.startsWith('--out-dir=')) {
+      outRoot = arg.slice('--out-dir='.length);
+    } else if (arg !== 'all') {
+      requested.push(arg);
     }
   }
+  const targets = requested.length ? requested : ENVS;
 
-  const files = readdirSync(outDir).sort().join(', ');
-  console.log(`Built dist/overlay/${env}/ (${files})`);
+  const unknown = targets.filter((e) => !ALL.includes(e));
+  if (unknown.length) {
+    console.error(
+      `Unknown environment(s): ${unknown.join(', ')}. ` +
+        `Use: ${ENVS.join(' | ')} | all (servers), or ${LOCAL.join(' | ')} (local Docker document root)`
+    );
+    process.exit(1);
+  }
+
+  for (const env of targets) {
+    const outDir = `${outRoot}/${env}`;
+    rmSync(outDir, { recursive: true, force: true });
+    mkdirSync(outDir, { recursive: true });
+
+    const { files, warnings } = generateOverlay(env, {
+      htpasswdPath: isStaging(env) ? htpasswdPathFor(env) : undefined,
+    });
+    for (const warning of warnings) {
+      console.warn(`  ! ${warning}`);
+    }
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(`${outDir}/${name}`, content);
+    }
+
+    console.log(`Built ${outDir}/ (${readdirSync(outDir).sort().join(', ')})`);
+  }
+
+  if (targets.some((env) => ENVS.includes(env))) {
+    console.log(
+      '\nThese are for reading. `npm run put-overlay:<env>` generates its own copy and ignores them.'
+    );
+  }
 }
 
-if (targets.some((env) => ENVS.includes(env))) {
-  console.log('\nUpload each env overlay to its server once (config.php is set by hand, separately).');
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2));
 }

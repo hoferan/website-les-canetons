@@ -1,9 +1,16 @@
 // tools/put-overlay.mjs
 // Uploads the SERVER-OWNED overlay files that a deploy deliberately never
-// touches: dist/overlay/<env>/.htaccess, plus robots.txt when the overlay
-// emits one.
+// touches: the environment's .htaccess, plus robots.txt on test and qa.
 //
 //   npm run put-overlay:test|qa|prod   [-- --dry-run]
+//
+// The files are generated at run time from the checked-out
+// config/htaccess/site.htaccess and staging/<env>/, through the same
+// generateOverlay() that `npm run build:overlay` uses. Nothing is read from
+// dist/overlay/: that directory is git-ignored and can hold a branch's
+// template long after the branch is gone (#427).
+// The tool refuses while any of those sources has uncommitted changes, and
+// prints the commit it generated from.
 //
 // Why this is not part of tools/deploy/cli.mjs: there, the root .htaccess is an
 // exact PROTECTED_PATHS entry, and that protection is load-bearing — it is what
@@ -15,16 +22,19 @@
 // makes it safe to run in the seconds after a deploy, when the site is
 // mid-cutover.
 //
-// It does NOT upload .htpasswd, even when the overlay contains one: that is
+// It does NOT upload .htpasswd, even when one exists locally: that is
 // credentials, and re-uploading it during a cutover window is a way to lock
 // yourself out for no gain. It stays hand-placed, once per server — see
 // staging/README.md.
 //
 // Exit codes: 0 ok, 1 failure, 2 refused by a guard.
 import ftp from 'basic-ftp';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
+import { generateOverlay, overlaySources } from './build-overlays.mjs';
 import { loadDotEnv } from './dotenv.mjs';
 import { TARGETS, checkTargetDir, isNotFound } from './deploy/preflight.mjs';
 
@@ -62,7 +72,7 @@ export function parseArgs(argv) {
  * True when the overlay's AuthUserFile still holds the build-time token, which
  * would 500 the whole environment.
  *
- * Matches the QUOTED DIRECTIVE form specifically. build-overlays.mjs
+ * Matches the QUOTED DIRECTIVE form specifically. generateOverlay()
  * substitutes only `"__HTPASSWD_PATH__"` and deliberately leaves the bare token
  * in its explanatory NOTE comment, so matching the bare token would refuse
  * every correctly built test/qa overlay.
@@ -73,41 +83,46 @@ export function hasUnsubstitutedAuthPath(text) {
 
 /**
  * True only when the overlay carries BOTH halves of the cutover: the API
- * dispatch into Laravel and the SPA fallback. dist/ is git-ignored, so
- * dist/overlay/<env>/ can be weeks stale — a pre-cutover overlay would route
+ * dispatch into Laravel and the SPA fallback. The overlay is generated from
+ * whatever is checked out, so a checkout of a pre-cutover commit would route
  * every /api/* request at the deleted front controller, which is exactly the
  * outage this tool exists to prevent. Checking for either rule alone is not
- * enough: a stale overlay can still contain "index.php" (the legacy redirect
- * target), so the fallback's presence is what actually distinguishes
+ * enough: a pre-cutover template can still contain "index.php" (the legacy
+ * redirect target), so the fallback's presence is what actually distinguishes
  * "post-cutover" from "old front controller".
  */
 export function hasPostCutoverRules(text) {
   return text.includes('_api/public/index.php') && text.includes('index.html');
 }
 
-// .htaccess is required; robots.txt is uploaded only when the overlay emits one
-// (test/qa do, prod does not now that app/ is deleted). .htpasswd is
-// deliberately absent from this list — see the header.
 const REQUIRED = '.htaccess';
-const OPTIONAL = ['robots.txt'];
+// The live .htaccess is never written to directly. The new one lands here
+// first, is checked, and is then renamed over the live name, so a dropped
+// connection leaves the live file as it was.
+const STAGED = '.htaccess.new';
 
 /**
- * What to upload from an overlay directory. `exists` is injected so this stays
- * a pure function.
- *
- * A missing .htaccess is an error rather than an empty upload: uploading
- * nothing and reporting success is exactly how a cutover silently fails to
- * happen.
+ * The files to upload for `target`, generated from the sources under `root`.
+ * .htpasswd is dropped even when one exists locally: see the header.
  */
-export function planOverlay(dir, exists) {
-  if (!exists(`${dir}/${REQUIRED}`)) {
-    return {
-      error:
-        `${dir}/${REQUIRED} not found. Run \`npm run build:overlay\` first ` +
-        `(it regenerates dist/overlay/<env>/ from config/htaccess/site.htaccess).`,
-    };
-  }
-  return { files: [REQUIRED, ...OPTIONAL.filter((f) => exists(`${dir}/${f}`))] };
+export function overlayToUpload(target, { root = '.', htpasswdPath } = {}) {
+  const { files, warnings } = generateOverlay(target, { root, htpasswdPath });
+  delete files['.htpasswd'];
+  return { files, warnings };
+}
+
+/**
+ * The overlay sources for `target` that differ from HEAD, as `git status
+ * --porcelain` lines; an empty list means the upload matches a commit.
+ * Untracked counts too: a source git does not know is not in any commit.
+ */
+export function uncommittedSources(target, { cwd = '.' } = {}) {
+  const out = execFileSync(
+    'git',
+    ['status', '--porcelain', '--untracked-files=all', '--', ...overlaySources(target)],
+    { cwd, encoding: 'utf8' }
+  );
+  return out.split('\n').filter((line) => line.trim() !== '');
 }
 
 /**
@@ -144,8 +159,11 @@ export function backupFilePath(target, dryRun = false, now = new Date()) {
 // would overwrite that file with no backup, defeating the one guarantee this
 // function exists to give.
 
+/** A byte stream of `content`, which basic-ftp's uploadFrom() accepts. */
+const streamOf = (content) => Readable.from([Buffer.from(content, 'utf8')], { objectMode: false });
+
 /**
- * Back up the live .htaccess, then upload the overlay files.
+ * Back up the live .htaccess, then upload the overlay `files` (name → content).
  *
  * Returns `{ htaccessUploaded, backedUp }`, and attaches the same two fields
  * to any error it throws. This is deliberately NOT inferred by the caller
@@ -156,13 +174,16 @@ export function backupFilePath(target, dryRun = false, now = new Date()) {
  * thing an operator needs immediately in this window: did the routing already
  * flip?
  *
- * .htaccess is uploaded LAST. robots.txt landing early is harmless, but
- * .htaccess is the file that flips routing — so if a later step fails, this
- * function has only ever either fully turned .htaccess over or left it alone,
- * never half-written it. That is NOT the same as the site being fine either
- * way: during a cutover, "untouched" usually means "still broken", because a
- * deploy has already deleted the old app — so a robots.txt failure blocks the
- * one upload that fixes it.
+ * .htaccess goes LAST, robots.txt first, since .htaccess is the file that
+ * flips routing. It is uploaded to .htaccess.new, its remote size compared
+ * with the local one (this host is known to truncate transfers, see
+ * tools/deploy/ftp.mjs's verify phase), and only then renamed over .htaccess.
+ * A failed or short upload therefore leaves the live file untouched. That is
+ * NOT the same as the site being fine: during a cutover, "untouched" usually
+ * means "still broken", because a deploy has already deleted the old app.
+ *
+ * If the server refuses to rename over an existing file, the live .htaccess
+ * is unchanged and .htaccess.new is left on the server.
  *
  * The backup is mandatory whenever there is something to back up. A rollback
  * needs both the old code artifact and the old server-owned .htaccess;
@@ -174,19 +195,13 @@ export function backupFilePath(target, dryRun = false, now = new Date()) {
  * timeout, transport, or a 550 that means permission-denied) still refuses
  * hard, because then we genuinely cannot tell whether there was a file to
  * protect.
- *
- * After .htaccess itself is uploaded, its remote size is compared against the
- * local file's size and a mismatch throws: this host is known to truncate
- * transfers (see tools/deploy/ftp.mjs's verify phase), and an unverified
- * .htaccess is the one file that 500s the entire site if it lands short.
- * Skipped under --dry-run, since nothing was actually uploaded to verify.
  */
-export async function putOverlay({ client, remoteRoot, localDir, files, backupPath, dryRun, log }) {
+export async function putOverlay({ client, remoteRoot, files, backupPath, dryRun, log }) {
   let backedUp = false;
   let htaccessUploaded = false;
 
   try {
-    await client.downloadTo(backupPath, `${remoteRoot}/.htaccess`);
+    await client.downloadTo(backupPath, `${remoteRoot}/${REQUIRED}`);
     backedUp = true;
     log(`backed up the live .htaccess -> ${backupPath}`);
   } catch (err) {
@@ -204,28 +219,48 @@ export async function putOverlay({ client, remoteRoot, localDir, files, backupPa
   }
 
   try {
-    const ordered = [...files.filter((f) => f !== REQUIRED), REQUIRED];
+    const names = Object.keys(files);
+    const ordered = [...names.filter((f) => f !== REQUIRED), REQUIRED];
     for (const name of ordered) {
       if (dryRun) {
-        log(`(dry-run) would upload ${name}`);
+        log(`(dry-run) would upload ${name}${name === REQUIRED ? ` as ${STAGED}, then rename it` : ''}`);
         continue;
       }
-      await client.uploadFrom(`${localDir}/${name}`, `${remoteRoot}/${name}`);
-      log(`uploaded ${name}`);
-
-      if (name === REQUIRED) {
-        htaccessUploaded = true;
-        const remoteSize = await client.size(`${remoteRoot}/${REQUIRED}`);
-        const localSize = statSync(`${localDir}/${REQUIRED}`).size;
-        if (remoteSize !== localSize) {
-          throw new Error(
-            `uploaded ${REQUIRED} size mismatch (local ${localSize} bytes, remote ${remoteSize} bytes) — ` +
-              `this host is known to truncate transfers. The site may now be on a corrupt ${REQUIRED}. ` +
-              `Restore ${backupPath} immediately.`
-          );
-        }
-        log(`verified ${REQUIRED}: ${localSize} bytes match on the server`);
+      if (name !== REQUIRED) {
+        await client.uploadFrom(streamOf(files[name]), `${remoteRoot}/${name}`);
+        log(`uploaded ${name}`);
+        continue;
       }
+
+      const localSize = Buffer.byteLength(files[REQUIRED], 'utf8');
+      await client.uploadFrom(streamOf(files[REQUIRED]), `${remoteRoot}/${STAGED}`);
+      const stagedSize = await client.size(`${remoteRoot}/${STAGED}`);
+      if (stagedSize !== localSize) {
+        throw new Error(
+          `uploaded ${STAGED} size mismatch (local ${localSize} bytes, remote ${stagedSize} bytes) — ` +
+            `this host is known to truncate transfers. The live ${REQUIRED} was not touched.`
+        );
+      }
+      log(`uploaded ${STAGED}: ${localSize} bytes match on the server`);
+
+      try {
+        await client.rename(`${remoteRoot}/${STAGED}`, `${remoteRoot}/${REQUIRED}`);
+      } catch (err) {
+        throw new Error(
+          `the server refused to rename ${STAGED} over ${REQUIRED} (${err.message}). ` +
+            `The live ${REQUIRED} was not touched; ${STAGED} is left on the server.`
+        );
+      }
+      htaccessUploaded = true;
+
+      const liveSize = await client.size(`${remoteRoot}/${REQUIRED}`);
+      if (liveSize !== localSize) {
+        throw new Error(
+          `${REQUIRED} after the rename is ${liveSize} bytes, expected ${localSize}. ` +
+            `The site may now be on the wrong ${REQUIRED}. Restore ${backupPath} immediately.`
+        );
+      }
+      log(`renamed ${STAGED} over ${REQUIRED}, ${localSize} bytes`);
     }
   } catch (err) {
     throw Object.assign(err, { htaccessUploaded, backedUp });
@@ -242,6 +277,18 @@ async function main() {
   }
   const { target, dryRun } = parsed;
   const label = target.toUpperCase();
+
+  // What gets uploaded must be what a commit generates, or nobody can tell
+  // later which rules a server is running.
+  const dirty = uncommittedSources(target);
+  if (dirty.length) {
+    console.error(
+      `The ${target} overlay's sources have uncommitted changes. Commit or revert them first:\n` +
+        dirty.map((line) => `  ${line}`).join('\n')
+    );
+    process.exit(2);
+  }
+  const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
 
   // Env-specific first, shared rest from .env — loadDotEnv never overwrites an
   // already-set var, so .env.<target> wins. Same order as the deploy CLI.
@@ -264,31 +311,21 @@ async function main() {
     process.exit(2);
   }
 
-  const localDir = `dist/overlay/${target}`;
-  const plan = planOverlay(localDir, existsSync);
-  if (plan.error) {
-    console.error(plan.error);
-    process.exit(2);
-  }
-
-  const htaccess = readFileSync(`${localDir}/.htaccess`, 'utf8');
+  const { files } = overlayToUpload(target, { htpasswdPath: process.env.HTPASSWD_PATH });
+  const htaccess = files[REQUIRED];
   if (hasUnsubstitutedAuthPath(htaccess)) {
     console.error(
-      `${localDir}/.htaccess still has AuthUserFile "__HTPASSWD_PATH__". Uploading it would ` +
-        `500 the whole ${label} site. Set HTPASSWD_PATH in .env.${target} and re-run ` +
-        `\`npm run build:overlay ${target}\`.`
+      `The ${target} .htaccess still has AuthUserFile "__HTPASSWD_PATH__". Uploading it would ` +
+        `500 the whole ${label} site. Set HTPASSWD_PATH in .env.${target} and re-run.`
     );
     process.exit(2);
   }
 
-  // dist/ is git-ignored, so this overlay can be arbitrarily stale — including
-  // a pre-cutover build that would route every /api/* request at the deleted
-  // front controller. Both halves of the cutover must be present.
   if (!hasPostCutoverRules(htaccess)) {
     console.error(
-      `${localDir}/.htaccess does not look like a post-cutover overlay (missing the API dispatch to ` +
-        `_api/public/index.php and/or the SPA fallback to index.html). It may be stale — ` +
-        `regenerate it with \`npm run build:overlay ${target}\` before uploading.`
+      `The ${target} .htaccess generated at ${commit} does not look like a post-cutover overlay ` +
+        `(missing the API dispatch to _api/public/index.php and/or the SPA fallback to index.html). ` +
+        `Check out a commit with the current template.`
     );
     process.exit(2);
   }
@@ -298,7 +335,7 @@ async function main() {
   console.log(
     `PUT-OVERLAY ${target} → ${process.env.FTP_HOST} ${remoteRoot}${dryRun ? '  (dry-run)' : ''}`
   );
-  console.log(`  files: ${plan.files.join(', ')}`);
+  console.log(`  generated from ${commit}: ${Object.keys(files).join(', ')}`);
 
   const client = new ftp.Client();
   let result;
@@ -312,8 +349,7 @@ async function main() {
     result = await putOverlay({
       client,
       remoteRoot,
-      localDir,
-      files: plan.files,
+      files,
       backupPath,
       dryRun,
       log: (m) => console.log(`  ${m}`),
@@ -324,9 +360,9 @@ async function main() {
     const htaccessUploaded = err.htaccessUploaded ?? false;
     console.error(
       htaccessUploaded
-        ? `\n${label}: FAILED after .htaccess was already uploaded — the site IS on the new ` +
+        ? `\n${label}: FAILED after .htaccess was already replaced — the site IS on the new ` +
             `routing. Previous .htaccess is backed up at ${backupPath}.`
-        : `\n${label}: FAILED before .htaccess was uploaded — the site is UNCHANGED (still on its ` +
+        : `\n${label}: FAILED before .htaccess was replaced — the site is UNCHANGED (still on its ` +
             `previous routing, which may itself be mid-cutover and broken). Backup of the previous ` +
             `.htaccess, if one existed, is at ${backupPath}.`
     );

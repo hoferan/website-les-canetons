@@ -82,16 +82,24 @@ files.
 
 ```bash
 npm run build           # dist/build/: index.html, assets/, _api/ (no .env)
-npm run build:overlay   # dist/overlay/{test,qa,prod}/: the generatable server-owned files
+npm run build:overlay   # dist/overlay/{test,qa,prod}/: the server-owned files, to read
 ```
 
-**First time on a server:** upload that environment's `dist/overlay/<env>/`
-files (`.htaccess`, `robots.txt`, and on TEST and QA a `.htpasswd` you create,
-see below), and create `_api/.env` by hand **before** the first deploy. Re-run
-`build:overlay` and re-upload only the `.htaccess` when
+**First time on a server:** place that environment's `.htaccess` and
+`robots.txt` with `npm run put-overlay:<env>`, put the `.htpasswd` you create
+there by hand on TEST and QA (see below), and create `_api/.env` by hand
+**before** the first deploy. Run `put-overlay` again when
 `config/htaccess/site.htaccess` or the auth block changes. The `/api/*`
 dispatch lives in that template, so a server with an older overlay answers
 every `/api/*` call from the SPA fallback instead.
+
+`put-overlay` generates the files itself from the checked-out commit, prints
+that commit, and refuses (exit 2) while the template or `staging/<env>/` has
+uncommitted changes. It does not read `dist/overlay/`, which may hold
+another branch's template. The new
+`.htaccess` goes up as `.htaccess.new`, its size is checked, and only then is
+it renamed over the live file, so a dropped connection leaves the live one
+as it was.
 
 **Do not place the current overlay on a server that still runs the old
 server-rendered site.** The template falls back to `index.html`, which such a
