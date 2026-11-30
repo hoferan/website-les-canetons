@@ -1,14 +1,15 @@
 # Servers: layout, deployment and recovery
 
 The runbook for the three servers on `easy-hebergement.net`. The folders here
-hold the hand-managed access-control layer that sits in front of each
-deployment. They are not part of the `npm run build` payload.
+hold the hand-managed access-control layer that sits in front of TEST and QA.
+They are not part of the `npm run build` payload. PROD has no folder: it gets
+the plain site template, with no auth block and no `robots.txt`.
 
-| Local folder    | Server folder (`public_html/staging/…`) | URL                 | Deployed                      |
-| --------------- | --------------------------------------- | ------------------- | ----------------------------- |
-| `staging/test/` | `<test-host>/`                          | https://<test-host> | automatically, on merge to `main` |
-| `staging/qa/`   | `<qa-host>/`                            | https://<qa-host>   | by dispatching `Deploy QA`    |
-| `staging/prod/` | `<prod-host>/`                          | https://<prod-host> | by dispatching `Deploy PROD`  |
+| Server | Local folder    | Server folder (`public_html/staging/…`) | URL                 | Deployed                          |
+| ------ | --------------- | --------------------------------------- | ------------------- | --------------------------------- |
+| TEST   | `staging/test/` | `<test-host>/`                          | https://<test-host> | automatically, on merge to `main` |
+| QA     | `staging/qa/`   | `<qa-host>/`                            | https://<qa-host>   | by dispatching `Deploy QA`        |
+| PROD   | none            | `<prod-host>/`                          | https://<prod-host> | by dispatching `Deploy PROD`      |
 
 On the server the directories are named after the hostname, which is what the
 absolute `AuthUserFile` path in each `.htaccess` points at. Keep that path in
@@ -34,8 +35,10 @@ A server folder holds two layers in the same directory.
      you whether it is there, because the catch-all answers every path with the
      SPA shell, so check with an FTP listing.
 
-`PROTECTED_PATHS` in `tools/deploy/preflight.mjs` names exactly these five
-paths, relative to the deploy root, so no deploy uploads or deletes them.
+`PROTECTED_PATHS` in `tools/deploy/preflight.mjs` names six exact paths,
+relative to the deploy root: these five and `.sync-state.json`, the deploy's
+own record of what it put there. The mirror never uploads or deletes any of
+them.
 
 ### The authorization boundary around `_api/`
 
@@ -85,27 +88,25 @@ npm run build           # dist/build/: index.html, assets/, _api/ (no .env)
 npm run build:overlay   # dist/overlay/{test,qa,prod}/: the server-owned files, to read
 ```
 
-**First time on a server:** place that environment's `.htaccess` and
-`robots.txt` with `npm run put-overlay:<env>`, put the `.htpasswd` you create
-there by hand on TEST and QA (see below), and create `_api/.env` by hand
-**before** the first deploy. Run `put-overlay` again when
-`config/htaccess/site.htaccess` or the auth block changes. The `/api/*`
-dispatch lives in that template, so a server with an older overlay answers
-every `/api/*` call from the SPA fallback instead.
+`npm run put-overlay:<env>` places that environment's `.htaccess` and, on TEST
+and QA, its `robots.txt`. Run it again when `config/htaccess/site.htaccess` or
+the auth block changes. The `/api/*` dispatch lives in that template, so a
+server with an older overlay answers every `/api/*` call from the SPA fallback
+instead.
 
 `put-overlay` generates the files itself from the checked-out commit, prints
 that commit, and refuses (exit 2) while the template or `staging/<env>/` has
-uncommitted changes. It does not read `dist/overlay/`, which may hold
-another branch's template. The new
-`.htaccess` goes up as `.htaccess.new`, its size is checked, and only then is
-it renamed over the live file, so a dropped connection leaves the live one
-as it was.
+uncommitted changes. It does not read `dist/overlay/`, which may hold another
+branch's template. It saves the live `.htaccess` to
+`dist/htaccess-backups/<env>-<time>.htaccess` first. The new `.htaccess` goes
+up as `.htaccess.new`, its size is checked, and only then is it renamed over
+the live file, so a dropped connection leaves the live one as it was.
 
 **Do not place the current overlay on a server that still runs the old
-server-rendered site.** The template falls back to `index.html`, which such a
-server does not have. The overlay and the artifact move together, at that
-server's cutover. A server whose `GET /api/v1/config` answers HTML has not been
-cut over.
+server-rendered site**, except as step 3 of
+[Cutting a server over](#cutting-a-server-over). The template falls back to
+`index.html`, which such a server does not have. A server whose
+`GET /api/v1/config` answers HTML has not been cut over.
 
 ### Through CI (the normal path)
 
@@ -151,8 +152,10 @@ new environment.**
 
 Flags after `--`: `--dry-run`, `--force` (re-upload everything),
 `--force-delete` (override the safety brake), `--relist` (rebuild the state
-from a full remote listing), `--no-delete`, `--verbose`. Exit codes: 0 ok,
-1 failure, 2 refused by a guard or the brake.
+from a full remote listing), `--no-delete` (upload, delete nothing),
+`--verbose`, `--prebuilt` (skip the build and mirror the `dist/build/` already
+on disk; it refuses an incomplete tree). Exit codes: 0 ok, 1 failure,
+2 refused by a guard or the brake.
 
 What the deploy does:
 
@@ -246,13 +249,13 @@ hidden behind `APP_DEBUG=false`).
      `migrations` table in the control panel.
    - `AUTO_MIGRATE`: leave it `true` (the default). See
      [Migrations](#migrations-and-recovery).
-3. Generate a fresh `APP_KEY` on that server. Never reuse another
-   environment's, and never the public one in `docker/api/env.docker`: any
-   secret taken from that file can be forged by anyone who reads this
-   repository.
+3. Generate a fresh `APP_KEY` for that server. The host has no shell, so run
+   it locally. Never reuse another environment's, and never the public one in
+   `docker/api/env.docker`: any secret taken from that file can be forged by
+   anyone who reads this repository.
 
    ```bash
-   php _api/artisan key:generate --show   # paste the whole base64:… string
+   npm run artisan -- key:generate --show   # paste the whole base64:… string
    ```
 
 4. Upload it as `<docroot>/_api/.env`, and make `_api/storage/` and
@@ -260,6 +263,8 @@ hidden behind `APP_DEBUG=false`).
 5. Verify with `npm run dbmigrate:<env> -- --dry-run`. A JSON body with the
    right `environment` proves dispatch, boot, `.env` and the database. A 500
    means `.env` is missing or wrong; a 403 with JSON means only the token is.
+   On a server that still runs the old site, `/api/migrate` is not routed to
+   Laravel until step 3 of [Cutting a server over](#cutting-a-server-over).
 
 ### The shape check
 
@@ -339,6 +344,105 @@ on every request. To recover:
 That is why every migration must be idempotent and backward compatible: the
 previous code has to survive a half-applied schema, and the failing migration
 is retried from the top.
+
+## Cutting a server over
+
+QA and PROD still run the old server-rendered site. This is how a server moves
+from it to this code, in an order where every step but the last is cheap to
+undo.
+
+`--no-delete` uploads the whole artifact and deletes nothing. The old site's
+`.htaccess` sends every request outside `/assets/` to its own `index.php`, so
+the new files sit beside the old site and no request reaches them until the
+overlay switches the routing. `put-overlay` keeps a copy of the `.htaccess` it
+replaces, so the switch can be reversed.
+
+Reversing it does not bring the old database back. The first request that
+reaches the API after the overlay runs the migrations, and
+`2026_09_05_000001_drop_legacy_domain_tables` drops the old site's tables
+(ADR 0015). From then on, going back also needs the export from step 1.
+
+The deploy workflows cannot pass `--no-delete` or `--force-delete`, so a
+cutover runs by hand, from a clean checkout of the tag you mean to put there,
+with that server's `.env.<env>` (see [By hand](#by-hand)). A deploy by hand
+skips Deploy PROD's QA check, so before PROD, confirm with `npm run status:qa`
+that QA runs the same commit.
+
+1. **Prepare.**
+   - Back up the server before changing anything on it. Download the whole
+     server folder over FTP, the server-owned files included (`.htaccess`,
+     `.htpasswd`, `config.php`), and export the database from the hosting
+     control panel. Keep both out of the repository: the export holds
+     members' personal data. Once step 3 is done, the export is the only copy
+     of the old site's data.
+   - Write `_api/.env` as described in
+     [Laravel's server-side `.env`](#laravels-server-side-env), with
+     `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` filled in. The
+     first migration run creates that account, and without it nobody can log
+     in to create the others. Create `_api/` over FTP and upload the file now,
+     so the deploy's shape check compares it.
+   - On QA, check that `.htpasswd` is on the server and that `HTPASSWD_PATH`
+     in `.env.qa` names it.
+
+2. **Upload beside the old site.**
+
+   ```bash
+   npm run deploy:<env> -- --no-delete --dry-run
+   npm run deploy:<env> -- --no-delete
+   ```
+
+   The first deploy to a server has no state file, so it lists the whole
+   server and reports the old site's files as stale. `--no-delete` keeps them
+   and records them in the state file, so step 5 still sees them. Afterwards
+   make `_api/storage/` and `_api/bootstrap/cache/` writable by the web user,
+   then load the old site and log in: it should answer as before. If it does
+   not, stop and find out why.
+
+3. **Switch the routing.**
+
+   ```bash
+   npm run put-overlay:<env>
+   ```
+
+   It generates the overlay from the checked-out commit, so no
+   `npm run build:overlay` comes first. The old `.htaccess` it saves to
+   `dist/htaccess-backups/<env>-<time>.htaccess` is the way back: keep it
+   until step 5 is done. From now on, the first request that reaches the API
+   runs the migrations.
+
+4. **Check.**
+   - `GET /api/health` answers 200, with the database up and no migration
+     pending.
+   - `/_api/.env` answers 403.
+   - The `BOOTSTRAP_ADMIN_USERNAME` account logs in and is asked to change
+     its password.
+   - The cookie checks in
+     [Checking a server after a cutover](#checking-a-server-after-a-cutover).
+
+   **To go back** from here, upload the backup from step 3 over `.htaccess`
+   by FTP. If the migrations have run, which any request to the API may have
+   triggered, also empty the database and import the export from step 1. The
+   old site then answers as before, and the new files beside it are not
+   reached. If anything else on the server looks wrong, restore the folder
+   backup from step 1 as well.
+
+5. **Delete the old site.**
+
+   ```bash
+   npm run deploy:<env> -- --dry-run
+   npm run deploy:<env> -- --force-delete
+   ```
+
+   The dry run lists the old site's files as deletions. There are enough of
+   them to trip the brake, which is why the second run needs
+   `--force-delete`. Read the list before you pass it. `config.php` is a
+   protected path and stays; delete it by hand afterwards. From here, going
+   back to the old site means restoring both backups from step 1: upload the
+   folder over FTP, then empty the database and import the export.
+
+A deploy by hand records no GitHub deployment. Once QA is cut over, dispatch
+`Deploy QA` with the same tag, so that `Deploy PROD` has a QA deployment to
+check.
 
 ## Checking a server after a cutover
 

@@ -64,14 +64,12 @@ keeps serving the previous version until the container restarts.
 
 ## A deploy alone does not turn a server over — it breaks it
 
-`.htaccess` is server-owned and never uploaded by a deploy. A cutover deploy
-uploads the SPA and **deletes** the old entry point, so until the new
-`.htaccess` lands, the site is down.
-
-Order: deploy, then **immediately** `npm run put-overlay:<env>`. On TEST that
-window is free (Basic Auth, no visitors). On PROD it is real downtime, and there
-is no atomic swap over FTP. A routine redeploy onto a server whose `.htaccess`
-is already current does not touch it.
+`.htaccess` is server-owned and never uploaded by a deploy. On a server that
+still runs the old site, a plain deploy **deletes** the old entry point while
+the old `.htaccess` still routes every request to it. Moving QA or PROD over
+takes a database export, a `--no-delete` deploy, the overlay and a second
+deploy, in that order: follow
+[Cutting a server over](../staging/README.md#cutting-a-server-over).
 
 ---
 
