@@ -94,8 +94,9 @@ deploy CLI, `_api/.env` provisioning, migrations and recovery. ADRs 0004 to
 ### Migrations
 
 Laravel owns the schema; migrations live in `api/database/migrations/`. On QA
-and PROD their first run drops the old site's tables (ADR 0015), so a cutover
-needs a database export first. ADRs 0008 and 0030.
+and PROD their first run imports the old site's members, events and answers,
+then drops the old site's tables (ADRs 0015 and 0050), so a cutover needs a
+database export first. ADRs 0008 and 0030.
 
 - **They run on the first request after a deploy**, through
   `App\Http\Middleware\RunPendingMigrations` (in the `api` and `web` groups,

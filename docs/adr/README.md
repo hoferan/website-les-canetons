@@ -38,7 +38,7 @@ decides. Copy [`adr-template.md`](adr-template.md), name the file
 | [0012](0012-errors-are-problem-documents-without-language.md)       | Report errors as problem documents that carry no language                     |
 | [0013](0013-hold-the-api-to-public-standards.md)                    | Hold the API to public-API standards                                          |
 | [0014](0014-authorize-by-permission-never-by-role.md)               | Authorize by permission, never by role                                        |
-| [0015](0015-one-roster-every-member-has-an-account.md)              | Keep one roster, where every member has an account                            |
+| [0015](0015-one-roster-every-member-has-an-account.md)              | Keep one roster, where every member has an account (amended by ADR 0050)      |
 | [0016](0016-the-committee-issues-every-password.md)                 | Let the committee issue every password                                        |
 | [0017](0017-trust-the-session-for-destructive-actions.md)           | Trust the session for destructive administrator actions                       |
 | [0018](0018-attendance-rules.md)                                    | Answer in one tap, withdraw with a reason, undo for five minutes              |
@@ -73,3 +73,4 @@ decides. Copy [`adr-template.md`](adr-template.md), name the file
 | [0047](0047-storybook-and-component-tests.md) | Document components in Storybook, test them with Vitest and axe, and add visual regression later |
 | [0048](0048-gaps-in-public-content-show-only-in-edit-mode.md) | Show the gaps in the public content only in edit mode |
 | [0049](0049-inline-styles-as-a-markdown-subset.md) | Store bold and italic in block texts as a Markdown subset |
+| [0050](0050-import-the-old-sites-data-in-the-migrations.md) | Import the old site's members, events and answers in the migrations |

@@ -358,9 +358,10 @@ overlay switches the routing. `put-overlay` keeps a copy of the `.htaccess` it
 replaces, so the switch can be reversed.
 
 Reversing it does not bring the old database back. The first request that
-reaches the API after the overlay runs the migrations, and
-`2026_09_05_000001_drop_legacy_domain_tables` drops the old site's tables
-(ADR 0015). From then on, going back also needs the export from step 1.
+reaches the API after the overlay runs the migrations. They copy the old
+site's members, events and answers into the new tables and drop every old
+table (ADR 0050); the old bookings, passwords and roles do not come over. From
+then on, going back also needs the export from step 1.
 
 The deploy workflows cannot pass `--no-delete` or `--force-delete`, so a
 cutover runs by hand, from a clean checkout of the tag you mean to put there,
@@ -416,6 +417,16 @@ that QA runs the same commit.
    - `/_api/.env` answers 403.
    - The `BOOTSTRAP_ADMIN_USERNAME` account logs in and is asked to change
      its password.
+   - The old site's members are on `/members` and its events in the planning,
+     with their answers. Every imported member holds `member` and `musician`,
+     and nobody can log in as one until the committee sets their password
+     there (ADR 0016). Their names are split from the old usernames ("AnnaE"
+     is Anna E), so correct them too. A username the server already had, such
+     as the `BOOTSTRAP_ADMIN_USERNAME` account, counts as the same person and
+     gets that person's answers.
+   - `_api/storage/logs/laravel.log`, downloaded over FTP, lists as warnings
+     what did not come over as it was: members whose old instrument is no
+     register, and the old moderators and admin, whose roles you grant by hand.
    - The cookie checks in
      [Checking a server after a cutover](#checking-a-server-after-a-cutover).
 
@@ -470,8 +481,8 @@ for a bare curl, because Sanctum only starts a session for an `Origin` in
 The public website is set up and approved on QA, then carried to PROD as one
 file (ADR 0039). There is no shell on the host, so this is the only way content
 moves between servers. Members, events, bookings, roles, registers, committee
-seats and event tags do not travel: the roster is entered on PROD, where the
-members will log in.
+seats and event tags do not travel. PROD's members, events and answers come
+from its own old site when it is cut over.
 
 1. On QA, as an account holding `content.manage`, `images.manage` and
    `history.manage` (the `direction` role), open **Site web** under the avatar
