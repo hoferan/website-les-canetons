@@ -53,6 +53,10 @@ hand, and everyone gets a fresh personal password from the committee
 ([ADR-0016](0016-the-committee-issues-every-password.md)), which is what ends the
 shared account.
 
+_Amended by [ADR-0050](0050-import-the-old-sites-data-in-the-migrations.md): the old
+site's members, events and answers are imported by the migrations at each server's
+cutover, and the old tables are dropped once they have been read._
+
 ### Consequences
 
 - Good, because the lockout rules stay small. `AccessIntegrity` refuses, with a 409,
@@ -64,7 +68,8 @@ shared account.
 - Bad, because `instructor_of_section_id` still sits on `members`, which does not
   quite fit the rule that displayed people are content.
 
-QA and PROD, still on the old site, start empty at their cutover.
+QA and PROD, still on the old site, start empty at their cutover. _Amended by
+ADR-0050: they start with the old site's roster and planning._
 
 ## Pros and Cons of the Options
 
