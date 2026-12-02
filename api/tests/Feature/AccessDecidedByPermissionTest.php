@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
  *
  * - The register as a gate (#191). A register groups and displays, and
  *   grants nothing; `section_id` being set must not let anybody answer.
+ *   An équipe (#520) is held to the same rule (ADR 0051).
  * - A role's key as a gate. Roles are editable data that group permissions;
  *   a check on `'direction'` keeps passing after somebody moves the
  *   permission to another role, and then the role editor lies.
@@ -31,8 +32,9 @@ class AccessDecidedByPermissionTest extends TestCase
     private const APP_DIR = __DIR__.'/../../app';
 
     /**
-     * Where authorization is computed. These must not mention a register at
-     * all, not even to display one: nothing here displays anything.
+     * Where authorization is computed. These must not mention a register or
+     * an équipe at all, not even to display one: nothing here displays
+     * anything.
      *
      * Controllers are not on the list, because several load `section` to show
      * it (the chase list names each member's register). For them the rule is
@@ -71,14 +73,15 @@ class AccessDecidedByPermissionTest extends TestCase
     ];
 
     /**
-     * The caller's own register, or an isPlayer() helper wrapping it, read
-     * anywhere in app/.
+     * The caller's own register or équipes, or an isPlayer() helper wrapping
+     * them, read anywhere in app/.
      *
      * @var array<string, string>
      */
     private const CALLER_REGISTER = [
         'isPlayer, the retired gate' => '/\bis_?player\b/i',
         'the caller\'s register' => '/(user\(\)|\$actor|\$caller)\??->(section\b|section_id\b)/',
+        'the caller\'s équipes' => '/(user\(\)|\$actor|\$caller)\??->teams\b/',
     ];
 
     public function test_no_decision_file_mentions_a_register(): void
@@ -89,14 +92,14 @@ class AccessDecidedByPermissionTest extends TestCase
             self::assertFileExists($path, "{$relative} moved; update DECISION_FILES so it is still checked.");
 
             foreach ($this->codeLines($path) as $line => $code) {
-                if (preg_match('/section|is_?player/i', $code)) {
+                if (preg_match('/section|team|is_?player/i', $code)) {
                     $offences[] = "{$relative}:{$line}  {$code}";
                 }
             }
         }
 
         self::assertSame([], $offences,
-            "Authorization reads a register. A register grants nothing; check a permission instead:\n".implode("\n", $offences));
+            "Authorization reads a register or an équipe. Neither grants anything; check a permission instead:\n".implode("\n", $offences));
     }
 
     public function test_nothing_in_app_gates_on_the_callers_register(): void
@@ -134,6 +137,7 @@ class AccessDecidedByPermissionTest extends TestCase
             'is_player' => ['CALLER_REGISTER', '$row->is_player'],
             'the caller\'s section_id' => ['CALLER_REGISTER', 'if ($request->user()->section_id === null) {'],
             'the actor\'s section' => ['CALLER_REGISTER', 'abort_if($actor?->section === null, 403);'],
+            'the caller\'s équipes' => ['CALLER_REGISTER', 'if ($request->user()->teams->isEmpty()) {'],
             'role key ===' => ['ROLE_KEY_COMPARISONS', 'if ($role->key === $wanted) {'],
             'reversed !==' => ['ROLE_KEY_COMPARISONS', 'return $wanted !== $role->key;'],
             'array key' => ['ROLE_KEY_COMPARISONS', "\$row['key'] == \$wanted"],
@@ -168,6 +172,7 @@ class AccessDecidedByPermissionTest extends TestCase
             "->sortBy('key')",
             "'sectionName' => \$member->section?->name,",
             "->with('section')",
+            '$member->teams()->sync($ids);',
         ];
 
         foreach ($allowed as $sample) {

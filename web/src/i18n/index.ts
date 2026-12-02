@@ -201,6 +201,11 @@ export function registerName(name: string, nameDe: string | null | undefined): s
   return currentLocale() === "fr" ? name : (nameDe ?? name);
 }
 
+/** An équipe's name on the current page, with the same fallback as a register's. */
+export function teamName(name: string, nameDe: string | null | undefined): string {
+  return registerName(name, nameDe);
+}
+
 /** The one-line explanation of what a role grants. Empty when there is none. */
 export function roleHint(key: string): string {
   const path = `roles.${key}.hint`;

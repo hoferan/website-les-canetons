@@ -71,7 +71,7 @@ class MemberController extends Controller
         // Grouping by register is the UI's business, using sectionName.
         //
         // with() keeps the query count fixed; without it each member costs
-        // three queries. Pinned by
+        // four queries. Pinned by
         // MemberIndexTest::test_listing_the_roster_costs_a_fixed_number_of_queries.
         //
         // The filters are WHEREs on that one query (#97), so the budget holds
@@ -81,7 +81,7 @@ class MemberController extends Controller
         //
         // Assigned first so Scramble does not publish this comment as the 200
         // description; a blank line alone does not break the association.
-        $roster = Member::with(['section', 'roles'])
+        $roster = Member::with(MemberResource::RELATIONS)
             // isset() rather than when()'s own truthiness, which would read a
             // search for "0" as no search at all.
             ->when(isset($filters['q']), function ($query) use ($filters): void {
@@ -120,12 +120,12 @@ class MemberController extends Controller
      */
     public function show(Member $member): MemberResource
     {
-        // Loaded explicitly: the Resource publishes sectionName and roleIds,
-        // and unloaded relations would cost two extra queries.
+        // Loaded explicitly: the Resource publishes sectionName, roleIds and
+        // teamIds, and unloaded relations would cost three extra queries.
         //
         // Assigned first so Scramble does not publish this comment as the 200
         // description.
-        $person = $member->load(['section', 'roles']);
+        $person = $member->load(MemberResource::RELATIONS);
 
         return new MemberResource($person);
     }
@@ -136,7 +136,8 @@ class MemberController extends Controller
      * Requires `members.manage`. Creating a person creates their account:
      * every member has one. Send `firstName`, `lastName`, `username` and
      * `publicVisible`, and optionally `sectionId`, `committeeFunctionId`,
-     * `instructorOfSectionId` and `takesPart`, which is on unless sent off.
+     * `instructorOfSectionId`, `teamIds` and `takesPart`, which is on unless
+     * sent off.
      *
      * Answers `201` with `member` and `generatedPassword`, a readable password
      * the server minted for the new account. It is shown in this response and
@@ -191,6 +192,7 @@ class MemberController extends Controller
             ]);
 
             $member->roles()->attach(Role::baseline()->id);
+            $member->teams()->attach(array_values(array_unique($data['teamIds'] ?? [])));
 
             return $member;
         });
@@ -200,7 +202,7 @@ class MemberController extends Controller
         // A literal wrapping a Resource: the credential must never appear in
         // MemberResource, where every later roster read would carry it.
         $body = [
-            'member' => new MemberResource($member->load(['section', 'roles'])),
+            'member' => new MemberResource($member->load(MemberResource::RELATIONS)),
             'generatedPassword' => $password,
         ];
 
@@ -212,7 +214,9 @@ class MemberController extends Controller
      *
      * Requires `members.manage`. Send only the fields that change: an omitted
      * field is left alone, and an explicit `null` clears an optional one such
-     * as the register or the committee seat. Returns the updated member.
+     * as the register or the committee seat. `teamIds` is the whole set of
+     * équipes, and `[]` takes the member out of all of them. Returns the
+     * updated member.
      *
      * Roles and passwords are not editable here. They are
      * `PUT /api/v1/members/{member}/roles` and
@@ -246,11 +250,19 @@ class MemberController extends Controller
             }
         }
 
-        $member->save();
+        // Absent keeps the équipes and `[]` clears them, as for an event's
+        // tags. One transaction, so a failed sync leaves the columns alone.
+        DB::transaction(function () use ($member, $data): void {
+            $member->save();
+
+            if (array_key_exists('teamIds', $data)) {
+                $member->teams()->sync(array_values(array_unique($data['teamIds'])));
+            }
+        });
 
         Audit::record($request->user(), 'member.updated', 'member', $member->id, $member->fullName());
 
-        return new MemberResource($member->load(['section', 'roles']));
+        return new MemberResource($member->load(MemberResource::RELATIONS));
     }
 
     /**

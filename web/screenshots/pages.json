@@ -175,6 +175,13 @@
     "heading": "Pupitres"
   },
   {
+    "route": "/teams",
+    "path": "/teams",
+    "as": "demo.direction",
+    "name": "teams",
+    "heading": "Équipes"
+  },
+  {
     "route": "/roles",
     "path": "/roles",
     "as": "demo.direction",

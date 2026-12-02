@@ -221,6 +221,9 @@ final class ErrorVocabulary
         'registers_changed' => [409, 'The order does not name every register exactly once, so somebody added '
             .'or deleted one meanwhile. Read GET /api/v1/sections again and send the whole list.'],
 
+        'teams_changed' => [409, 'The order does not name every équipe exactly once, so somebody added '
+            .'or deleted one meanwhile. Read GET /api/v1/teams again and send the whole list.'],
+
         'image_in_use' => [409, 'This image is still shown somewhere on the site, so it cannot be deleted. '
             .'`usages` on GET /api/v1/images/{image} lists where; remove it from each place first.'],
 

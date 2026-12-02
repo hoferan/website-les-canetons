@@ -16,12 +16,14 @@ import {
   useMemberStore,
   useRoleIndex,
   useSectionIndex,
+  useTeamIndex,
 } from "../api/generated/endpoints";
 import type {
   CommitteeFunctionResource,
   MemberResource,
   RoleResource,
   SectionResource,
+  TeamResource,
   UpdateMemberRequest,
 } from "../api/generated/model";
 import { rowsOf, totalOf } from "../api/collection";
@@ -32,7 +34,7 @@ import { listState } from "../components/listState";
 import { SearchField, useDebouncedValue } from "../components/SearchField";
 import { RowActions, type RowAction } from "../components/RowActions";
 import { t } from "../i18n";
-import { registerName, roleName } from "../i18n";
+import { registerName, roleName, teamName } from "../i18n";
 import { ConfirmByTypingName } from "../components/ConfirmByTypingName";
 import { GeneratedPasswordDialog } from "../members/GeneratedPasswordDialog";
 import { LoginState } from "../members/LoginState";
@@ -91,6 +93,7 @@ export function Members() {
   const wholeRoster = useMemberIndex();
   const sections = useSectionIndex();
   const committeeFunctions = useCommitteeFunctionIndex();
+  const teams = useTeamIndex();
   const roles = useRoleIndex();
 
   const queryClient = useQueryClient();
@@ -153,6 +156,7 @@ export function Members() {
   const matchCount = totalOf(roster.data);
   const sectionList = rowsOf<SectionResource>(sections.data);
   const committeeFunctionList = rowsOf<CommitteeFunctionResource>(committeeFunctions.data);
+  const teamList = rowsOf<TeamResource>(teams.data);
   const roleList = rowsOf<RoleResource>(roles.data);
 
   // From the register list rather than the card's own sectionName, which
@@ -162,6 +166,14 @@ export function Members() {
     const section = sectionList.find((candidate) => candidate.id === member.sectionId);
     return section === undefined ? member.sectionName : registerName(section.name, section.nameDe);
   };
+
+  // In the équipes' own order, which /teams sets, and named from the list
+  // for the same reason as the register: the card carries only ids.
+  const labelForTeams = (member: MemberResource) =>
+    teamList
+      .filter((team) => member.teamIds.includes(team.id))
+      .map((team) => teamName(team.name, team.nameDe))
+      .join(", ");
 
   const labelForRole = (id: number) => {
     const role = roleList.find((candidate) => candidate.id === id);
@@ -257,6 +269,7 @@ export function Members() {
       sectionId: draft.sectionId,
       committeeFunctionId: draft.committeeFunctionId,
       instructorOfSectionId: draft.instructorOfSectionId,
+      teamIds: draft.teamIds,
       publicVisible: draft.publicVisible,
       takesPart: draft.takesPart,
     };
@@ -381,6 +394,7 @@ export function Members() {
           member={editing.member}
           sections={sectionList}
           committeeFunctions={committeeFunctionList}
+          teams={teamList}
           roles={roleList}
           busy={create.isPending || update.isPending || replaceRoles.isPending}
           error={form.error}
@@ -477,6 +491,11 @@ export function Members() {
                 value: labelForSection(member) ?? t("members.noSection"),
               })}
             </p>
+            {/* Only for somebody in an équipe: on most cards it would read
+                "none", and the register line above already says they play. */}
+            {labelForTeams(member) === "" ? null : (
+              <p className="text-sm">{t("members.teamsLabel", { value: labelForTeams(member) })}</p>
+            )}
             <p className="text-sm">
               {t("members.rolesLabel", { value: rolesOf(member, labelForRole) })}
             </p>

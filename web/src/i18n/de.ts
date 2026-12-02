@@ -165,6 +165,8 @@ export const de: typeof fr = {
       "In diesem Register spielen oder unterrichten noch Mitglieder. Teilen Sie sie zuerst einem anderen Register zu.",
     registers_changed:
       "Jemand hat inzwischen ein Register hinzugefügt oder gelöscht. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
+    teams_changed:
+      "Jemand hat inzwischen ein Team hinzugefügt oder gelöscht. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
     image_in_use:
       "Dieses Foto wird noch auf der Website angezeigt. Entfernen Sie es zuerst von den Seiten, die es verwenden.",
     image_already_in_library:
@@ -253,6 +255,7 @@ export const de: typeof fr = {
     nameDe: "Name auf Deutsch",
     // The registers in their new order, on /registers.
     sectionIds: "Reihenfolge der Register",
+    teamIds: "Teams",
     imageId: "Foto",
     path: "Seite",
     registrationOpensAt: "Anmeldebeginn",
@@ -387,6 +390,7 @@ export const de: typeof fr = {
     eventTags: "Kategorien",
     media: "Medien",
     registers: "Register",
+    teams: "Teams",
     roles: "Rollen",
     gallery: "Galerie",
     galleryName: "Galerie auf Flickr",
@@ -739,6 +743,7 @@ export const de: typeof fr = {
 
     usernameLabel: "Benutzername: {{value}}",
     sectionLabel: "Register: {{value}}",
+    teamsLabel: "Teams: {{value}}",
     rolesLabel: "Rollen: {{value}}",
     noSection: "Kein Register",
     noRoles: "Keine Rolle",
@@ -792,6 +797,9 @@ export const de: typeof fr = {
     noFunction: "Keine Funktion",
     instructorOf: "Leiter des Registers",
     notInstructor: "Kein Leiter",
+    teamsLegend: "Teams",
+    teamsHint: "Was die Person neben dem Spielen macht, zum Beispiel Schminken. Gibt keine Rechte.",
+    noTeams: "Noch keine Teams: Sie werden auf der Seite «Teams» erstellt.",
     publicVisible: "Auf der öffentlichen Website sichtbar",
     takesPart: "Nimmt an Anlässen teil",
     takesPartHint:
@@ -1723,5 +1731,27 @@ export const de: typeof fr = {
     moveFailed: "Die Reihenfolge konnte nicht gespeichert werden.",
     loadFailed: "Die Register konnten nicht geladen werden.",
     empty: "Noch keine Register.",
+  },
+  teams: {
+    heading: "Teams",
+    intro:
+      "Was Mitglieder neben dem Spielen machen, zum Beispiel Schminken, in der Reihenfolge des Mitgliederformulars. Man kann in mehreren Teams und gleichzeitig in einem Register sein. Ein Team gibt keine Rechte. Ein deutscher Name ist freiwillig: Ohne ihn zeigt die deutsche Seite den französischen.",
+    members_one: "{{count}} Mitglied",
+    members_other: "{{count}} Mitglieder",
+    moveUpAria: "«{{label}}» nach oben",
+    moveDownAria: "«{{label}}» nach unten",
+    editAria: "«{{label}}» bearbeiten",
+    deleteAria: "«{{label}}» löschen",
+    newHeading: "Neues Team",
+    add: "Hinzufügen",
+    deleteTitle: "«{{label}}» löschen?",
+    deleteUnused: "Niemand ist in diesem Team.",
+    deleteInUse:
+      "Dieses Team hat {{members}}. Es wird ihnen entfernt, und sonst ändert sich für sie nichts.",
+    saveFailed: "Das Team konnte nicht gespeichert werden.",
+    deleteFailed: "Das Team konnte nicht gelöscht werden.",
+    moveFailed: "Die Reihenfolge konnte nicht gespeichert werden.",
+    loadFailed: "Die Teams konnten nicht geladen werden.",
+    empty: "Noch keine Teams.",
   },
 };

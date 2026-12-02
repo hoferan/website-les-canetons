@@ -5299,6 +5299,494 @@
                 }
             }
         },
+        "/teams": {
+            "get": {
+                "operationId": "team.index",
+                "description": "Requires `members.manage`. The roster form reads it to offer the\n\u00e9quipes, and the \u00e9quipe editor to list them.\n\nReturns every \u00e9quipe with its names, in the order the committee has\nset, and how many members are in each. An \u00e9quipe describes what people\ndo, such as making masks; it grants nothing.",
+                "summary": "List the \u00e9quipes",
+                "tags": [
+                    "Members"
+                ],
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "How many rows to return, at most 1000. Defaults to 500, which is above every collection this API holds, so omitting it returns the whole thing. A larger number is clamped and a value that is not a whole number is ignored; neither is an error, and `meta.limit` says what was applied.",
+                        "schema": {
+                            "type": "integer",
+                            "default": 500,
+                            "minimum": 1,
+                            "maximum": 1000
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "description": "How many rows to skip. Defaults to 0. Prefer following the `Link` header's `next` over computing this yourself.",
+                        "schema": {
+                            "type": "integer",
+                            "default": 0,
+                            "minimum": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Array of `TeamResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "description": "This page of the collection, in the collection's own order.",
+                                            "items": {
+                                                "$ref": "#/components/schemas/TeamResource"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "description": "What you actually got.",
+                                            "properties": {
+                                                "total": {
+                                                    "type": "integer",
+                                                    "description": "How many rows the whole collection holds, not this page. Count a screen can display without first reading every row."
+                                                },
+                                                "limit": {
+                                                    "type": "integer",
+                                                    "description": "The page size that was APPLIED, which is the default when you asked for none and the cap when you asked for more."
+                                                },
+                                                "offset": {
+                                                    "type": "integer",
+                                                    "description": "Where this page starts in the collection."
+                                                }
+                                            },
+                                            "required": [
+                                                "total",
+                                                "limit",
+                                                "offset"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Link": {
+                                "description": "RFC 8288 links to the rest of the collection: `first`, `last`, and `prev` and `next` where they exist. Follow `next` until there is none rather than doing arithmetic on `meta`. Your own query parameters are carried along, so paging `/events?past=1` stays in the past. The URIs are relative \u2014 resolve them against the URL you requested.",
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem403"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/Problem503"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "team.store",
+                "description": "Requires `members.manage`. The new \u00e9quipe goes last on the roster form.\nAnswers `201` with it.",
+                "summary": "Create an \u00e9quipe",
+                "tags": [
+                    "Members"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreTeamRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The new \u00e9quipe.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TeamResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem401"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem400"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem403"
+                    },
+                    "419": {
+                        "$ref": "#/components/responses/Problem419"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/Problem503"
+                    }
+                }
+            }
+        },
+        "/teams/order": {
+            "put": {
+                "operationId": "team.reorder",
+                "description": "Requires `members.manage`. Takes every \u00e9quipe's id, first to last; the\nroster form follows it. Refuses with `409 teams_changed` when the list\ndoes not name every \u00e9quipe exactly once, which means somebody added or\ndeleted one meanwhile: read the list again.\n\nNo `If-Match`, for the reason the register order has none: the body is\nthe whole order.",
+                "summary": "Put the \u00e9quipes in a new order",
+                "tags": [
+                    "Members"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReorderTeamsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Every \u00e9quipe, in the new order.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "description": "This page of the collection, in the collection's own order.",
+                                            "items": {
+                                                "$ref": "#/components/schemas/TeamResource"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "description": "What you actually got.",
+                                            "properties": {
+                                                "total": {
+                                                    "type": "integer",
+                                                    "description": "How many rows the whole collection holds, not this page. Count a screen can display without first reading every row."
+                                                },
+                                                "limit": {
+                                                    "type": "integer",
+                                                    "description": "The page size that was APPLIED, which is the default when you asked for none and the cap when you asked for more."
+                                                },
+                                                "offset": {
+                                                    "type": "integer",
+                                                    "description": "Where this page starts in the collection."
+                                                }
+                                            },
+                                            "required": [
+                                                "total",
+                                                "limit",
+                                                "offset"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem401"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem400"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem403"
+                    },
+                    "419": {
+                        "$ref": "#/components/responses/Problem419"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/Problem503"
+                    },
+                    "409": {
+                        "description": "Allowed, but it conflicts with the current state of things.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "title": {
+                                            "type": "string",
+                                            "description": "English message. Never displayed: the front end renders `code`."
+                                        },
+                                        "status": {
+                                            "type": "integer",
+                                            "description": "The HTTP status code, repeated in the body as RFC 9457 intends."
+                                        },
+                                        "instance": {
+                                            "type": "string",
+                                            "description": "The path that was requested. Never the query string."
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "description": "Stable machine token the front end maps to French.",
+                                            "enum": [
+                                                "teams_changed"
+                                            ]
+                                        },
+                                        "errors": {
+                                            "type": "array",
+                                            "description": "Always empty for this status; present so every problem has the same shape.",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "requestId": {
+                                            "type": "string",
+                                            "description": "ULID identifying this request. Echoed as the X-Request-Id header, and in the logs."
+                                        },
+                                        "detail": {
+                                            "type": "string",
+                                            "description": "RFC 9457 \u00a73.1.1: what happened and what to do about it, in English, for a developer reading the response. Never rendered to an end user."
+                                        }
+                                    },
+                                    "required": [
+                                        "title",
+                                        "status",
+                                        "code",
+                                        "instance",
+                                        "errors",
+                                        "requestId",
+                                        "detail"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/teams/{team}": {
+            "get": {
+                "operationId": "team.show",
+                "description": "Requires `members.manage`. Quote the `ETag` it returns in the\n`If-Match` header of a rename or a delete.",
+                "summary": "Read one \u00e9quipe",
+                "tags": [
+                    "Members"
+                ],
+                "parameters": [
+                    {
+                        "name": "team",
+                        "in": "path",
+                        "required": true,
+                        "description": "The team ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`TeamResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TeamResource"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "ETag": {
+                                "description": "A strong entity tag for this thing as it now stands. Send it back as `If-Match` when you write.",
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem404"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem403"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/Problem503"
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "team.update",
+                "description": "Requires `members.manage` and the `If-Match` from its read. Replaces\nboth names; a blank German name is stored as null.",
+                "summary": "Rename an \u00e9quipe",
+                "tags": [
+                    "Members"
+                ],
+                "parameters": [
+                    {
+                        "name": "team",
+                        "in": "path",
+                        "required": true,
+                        "description": "The team ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true,
+                        "description": "The `ETag` of the thing as you last read it. Read it first and quote the header back verbatim, quotes included. Absent answers 428; naming a state this thing is no longer in answers 412.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreTeamRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The \u00e9quipe as it now stands.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TeamResource"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "ETag": {
+                                "description": "A strong entity tag for this thing as it now stands. Send it back as `If-Match` when you write.",
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem404"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem401"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem400"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem403"
+                    },
+                    "419": {
+                        "$ref": "#/components/responses/Problem419"
+                    },
+                    "412": {
+                        "$ref": "#/components/responses/Problem412"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/Problem428"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/Problem503"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "team.destroy",
+                "description": "Requires `members.manage` and the `If-Match` from its read. Takes the\n\u00e9quipe off every member in it and changes nothing else about them:\n`memberCount` on the read says how many.",
+                "summary": "Delete an \u00e9quipe",
+                "tags": [
+                    "Members"
+                ],
+                "parameters": [
+                    {
+                        "name": "team",
+                        "in": "path",
+                        "required": true,
+                        "description": "The team ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true,
+                        "description": "The `ETag` of the thing as you last read it. Read it first and quote the header back verbatim, quotes included. Absent answers 428; naming a state this thing is no longer in answers 412.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ok": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "ok"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem404"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem403"
+                    },
+                    "419": {
+                        "$ref": "#/components/responses/Problem419"
+                    },
+                    "412": {
+                        "$ref": "#/components/responses/Problem412"
+                    },
+                    "428": {
+                        "$ref": "#/components/responses/Problem428"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/Problem503"
+                    }
+                }
+            }
+        },
         "/committee-functions": {
             "get": {
                 "operationId": "committeeFunction.index",
@@ -5539,7 +6027,7 @@
             },
             "post": {
                 "operationId": "member.store",
-                "description": "Requires `members.manage`. Creating a person creates their account:\nevery member has one. Send `firstName`, `lastName`, `username` and\n`publicVisible`, and optionally `sectionId`, `committeeFunctionId`,\n`instructorOfSectionId` and `takesPart`, which is on unless sent off.\n\nAnswers `201` with `member` and `generatedPassword`, a readable password\nthe server minted for the new account. It is shown in this response and\nnowhere else: it is hashed on the way into the database, is never\nwritten to the audit log, and no later call returns it. An administrator\nwho loses it issues a new one at\n`POST /api/v1/members/{member}/password`. The new member is required to\nchange it before doing anything else.\n\nOnly the baseline role is granted: every account holds it. Any other role\nis `PUT /api/v1/members/{member}/roles`. No password may be chosen here.\n\nA missing required field answers `400 validation_failed` naming the\nfield with `required`. A username already in use answers the same with\n`already_taken`; one containing anything but lower-case letters, digits,\ndot, hyphen or underscore answers `invalid_format`.",
+                "description": "Requires `members.manage`. Creating a person creates their account:\nevery member has one. Send `firstName`, `lastName`, `username` and\n`publicVisible`, and optionally `sectionId`, `committeeFunctionId`,\n`instructorOfSectionId`, `teamIds` and `takesPart`, which is on unless\nsent off.\n\nAnswers `201` with `member` and `generatedPassword`, a readable password\nthe server minted for the new account. It is shown in this response and\nnowhere else: it is hashed on the way into the database, is never\nwritten to the audit log, and no later call returns it. An administrator\nwho loses it issues a new one at\n`POST /api/v1/members/{member}/password`. The new member is required to\nchange it before doing anything else.\n\nOnly the baseline role is granted: every account holds it. Any other role\nis `PUT /api/v1/members/{member}/roles`. No password may be chosen here.\n\nA missing required field answers `400 validation_failed` naming the\nfield with `required`. A username already in use answers the same with\n`already_taken`; one containing anything but lower-case letters, digits,\ndot, hyphen or underscore answers `invalid_format`.",
                 "summary": "Add a member to the roster",
                 "tags": [
                     "Members"
@@ -5650,7 +6138,7 @@
             },
             "patch": {
                 "operationId": "member.update",
-                "description": "Requires `members.manage`. Send only the fields that change: an omitted\nfield is left alone, and an explicit `null` clears an optional one such\nas the register or the committee seat. Returns the updated member.\n\nRoles and passwords are not editable here. They are\n`PUT /api/v1/members/{member}/roles` and\n`POST /api/v1/members/{member}/password`, each of which also ends the\nmember's sessions.\n\nA username already in use answers `400 validation_failed` with\n`already_taken` against `username`, and one that is not lower-case\nletters, digits, dot, hyphen or underscore answers `invalid_format`.",
+                "description": "Requires `members.manage`. Send only the fields that change: an omitted\nfield is left alone, and an explicit `null` clears an optional one such\nas the register or the committee seat. `teamIds` is the whole set of\n\u00e9quipes, and `[]` takes the member out of all of them. Returns the\nupdated member.\n\nRoles and passwords are not editable here. They are\n`PUT /api/v1/members/{member}/roles` and\n`POST /api/v1/members/{member}/password`, each of which also ends the\nmember's sessions.\n\nA username already in use answers `400 validation_failed` with\n`already_taken` against `username`, and one that is not lower-case\nletters, digits, dot, hyphen or underscore answers `invalid_format`.",
                 "summary": "Correct a member's details",
                 "tags": [
                     "Members"
@@ -10293,6 +10781,13 @@
                         "items": {
                             "type": "integer"
                         }
+                    },
+                    "teamIds": {
+                        "type": "array",
+                        "description": "The \u00e9quipes they are in, from GET /api/v1/teams. They describe what somebody does and grant nothing.",
+                        "items": {
+                            "type": "integer"
+                        }
                     }
                 },
                 "required": [
@@ -10308,7 +10803,8 @@
                     "instructorOfSectionId",
                     "publicVisible",
                     "takesPart",
-                    "roleIds"
+                    "roleIds",
+                    "teamIds"
                 ],
                 "title": "MemberResource"
             },
@@ -11006,6 +11502,23 @@
                     "sectionIds"
                 ],
                 "title": "ReorderSectionsRequest"
+            },
+            "ReorderTeamsRequest": {
+                "type": "object",
+                "description": "The \u00e9quipes in their new order, every one of them, first to last.\n\nOnly the shape is checked here. A list that does not name exactly the\n\u00e9quipes that exist answers `409 teams_changed` instead, because it means\nsomebody added or deleted one while this one was being moved.",
+                "properties": {
+                    "teamIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "teamIds"
+                ],
+                "title": "ReorderTeamsRequest"
             },
             "ReplaceImageFileRequest": {
                 "type": "object",
@@ -11748,6 +12261,13 @@
                         ],
                         "description": "The register this member instructs, if any. Separate from `sectionId`: an instructor need not play in the register they teach."
                     },
+                    "teamIds": {
+                        "type": "array",
+                        "description": "The \u00e9quipes the member is in, from `GET /api/v1/teams`, beside any register. Omitted or empty for none. They grant nothing.",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
                     "publicVisible": {
                         "type": "boolean",
                         "description": "Whether the member's name may appear on the public site. Required rather than defaulted, because many members are minors and this is decided per person."
@@ -11930,6 +12450,27 @@
                 ],
                 "title": "StoreSectionRequest"
             },
+            "StoreTeamRequest": {
+                "type": "object",
+                "description": "An \u00e9quipe's names, typed by the committee (ADR 0026), for a new \u00e9quipe and\nfor a rename.\n\nLike a register's: the French name is required and unique, so two \u00e9quipes\nnever read the same on the member form, and a blank German name is stored\nas null, which the SPA shows as the French one.",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 60
+                    },
+                    "nameDe": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 60
+                    }
+                },
+                "required": [
+                    "name"
+                ],
+                "title": "StoreTeamRequest"
+            },
             "TagColour": {
                 "type": "string",
                 "description": "The colours an event tag may take: a closed set of names, not a free hex value.\n",
@@ -11944,6 +12485,40 @@
                     "gray"
                 ],
                 "title": "TagColour"
+            },
+            "TeamResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The \u00e9quipe's French name, as the committee typed it."
+                    },
+                    "nameDe": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Its German name, or null when nobody has typed one: show `name` then (ADR 0026)."
+                    },
+                    "sortOrder": {
+                        "type": "integer",
+                        "description": "Ascending display order."
+                    },
+                    "memberCount": {
+                        "type": "integer",
+                        "description": "How many members are in it."
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "nameDe",
+                    "sortOrder"
+                ],
+                "title": "TeamResource"
             },
             "UpdateBlockRequest": {
                 "type": "object",
@@ -12116,6 +12691,13 @@
                             "null"
                         ],
                         "description": "The register this member instructs, if any. Send `null` to clear it."
+                    },
+                    "teamIds": {
+                        "type": "array",
+                        "description": "Every \u00e9quipe the member is in, from `GET /api/v1/teams`: the whole set, replacing the old one. Send `[]` to take them out of all of them.",
+                        "items": {
+                            "type": "integer"
+                        }
                     },
                     "publicVisible": {
                         "type": "boolean",

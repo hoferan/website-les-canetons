@@ -357,6 +357,8 @@ export interface StoreMemberRequest {
    * @nullable
    */
   instructorOfSectionId?: number | null;
+  /** The équipes the member is in, from `GET /api/v1/teams`, beside any register. Omitted or empty for none. They grant nothing. */
+  teamIds?: number[];
   /** Whether the member's name may appear on the public site. Required rather than defaulted, because many members are minors and this is decided per person. */
   publicVisible: boolean;
   /** Whether events expect an answer from the member. Defaults to true. Send false for an account that only administers the site, or a member on a break. */

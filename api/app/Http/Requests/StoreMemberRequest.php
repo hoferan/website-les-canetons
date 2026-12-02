@@ -69,6 +69,9 @@ class StoreMemberRequest extends FormRequest
             'committeeFunctionId' => ['nullable', 'integer', 'exists:committee_functions,id'],
             /** The register this member instructs, if any. Separate from `sectionId`: an instructor need not play in the register they teach. */
             'instructorOfSectionId' => ['nullable', 'integer', 'exists:sections,id'],
+            /** The équipes the member is in, from `GET /api/v1/teams`, beside any register. Omitted or empty for none. They grant nothing. */
+            'teamIds' => ['sometimes', 'array'],
+            'teamIds.*' => ['integer', 'exists:teams,id'],
 
             /** Whether the member's name may appear on the public site. Required rather than defaulted, because many members are minors and this is decided per person. */
             'publicVisible' => ['required', 'boolean'],

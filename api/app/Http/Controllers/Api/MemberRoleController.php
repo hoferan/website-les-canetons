@@ -81,7 +81,7 @@ class MemberRoleController extends Controller
         Audit::record($request->user(), 'member.roles_replaced', 'member', $member->id, $label);
 
         return response()->json([
-            'member' => new MemberResource($member->load(['section', 'roles'])),
+            'member' => new MemberResource($member->load(MemberResource::RELATIONS)),
             'sessionsEnded' => $sessionsEnded,
         ]);
     }

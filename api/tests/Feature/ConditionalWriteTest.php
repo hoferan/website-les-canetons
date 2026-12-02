@@ -13,6 +13,7 @@ use App\Models\Member;
 use App\Models\Registration;
 use App\Models\Role;
 use App\Models\Section;
+use App\Models\Team;
 use App\Support\EntityTag;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -386,6 +387,7 @@ class ConditionalWriteTest extends TestCase
             'event_tag' => EventTag::query()->firstOrFail(),
             'role' => Role::factory()->create(),
             'section' => Section::query()->firstOrFail(),
+            'team' => Team::factory()->create(),
         ];
 
         foreach (EntityTag::facets() as $facet) {

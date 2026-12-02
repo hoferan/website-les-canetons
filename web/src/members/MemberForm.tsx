@@ -7,10 +7,11 @@ import type {
   MemberResource,
   RoleResource,
   SectionResource,
+  TeamResource,
 } from "../api/generated/model";
 import { FormError, FormField, RequiredLegend, formIsValid } from "../components/FormField";
 import type { TranslatedError } from "../i18n";
-import { registerName, roleDescription, roleName, t } from "../i18n";
+import { registerName, roleDescription, roleName, t, teamName } from "../i18n";
 import { OUTLINED_CARD } from "../carnival/raised";
 
 export type MemberDraft = {
@@ -20,6 +21,7 @@ export type MemberDraft = {
   sectionId: number | null;
   committeeFunctionId: number | null;
   instructorOfSectionId: number | null;
+  teamIds: number[];
   publicVisible: boolean;
   takesPart: boolean;
   roleIds: number[];
@@ -34,6 +36,7 @@ export function draftFrom(member: MemberResource | null): MemberDraft {
     sectionId: member?.sectionId ?? null,
     committeeFunctionId: member?.committeeFunctionId ?? null,
     instructorOfSectionId: member?.instructorOfSectionId ?? null,
+    teamIds: member?.teamIds ?? [],
     publicVisible: member?.publicVisible ?? false,
     // On for a new person: almost everybody added to the roster plays,
     // makes masks or teaches, and is asked about every event.
@@ -78,6 +81,7 @@ export function MemberForm({
   member,
   sections,
   committeeFunctions,
+  teams,
   roles,
   busy,
   error,
@@ -88,6 +92,7 @@ export function MemberForm({
   member: MemberResource | null;
   sections: SectionResource[];
   committeeFunctions: CommitteeFunctionResource[];
+  teams: TeamResource[];
   roles: RoleResource[];
   busy: boolean;
   error: TranslatedError | null;
@@ -227,6 +232,32 @@ export function MemberForm({
           ))}
         </Select>
       </div>
+
+      {/* Checkboxes, since somebody can make masks and sew costumes, and do
+          either beside a register. They work on the create form too, unlike
+          the roles below: an équipe grants nothing. */}
+      <fieldset className="flex flex-col gap-1">
+        <legend>{t("memberForm.teamsLegend")}</legend>
+        <p className="text-sm text-ink-muted">
+          {teams.length > 0 ? t("memberForm.teamsHint") : t("memberForm.noTeams")}
+        </p>
+        {teams.map((team) => (
+          <label key={team.id} className="flex min-h-touch items-center gap-2">
+            <Checkbox
+              checked={draft.teamIds.includes(team.id)}
+              onChange={(event) =>
+                set(
+                  "teamIds",
+                  event.target.checked
+                    ? [...draft.teamIds, team.id]
+                    : draft.teamIds.filter((id) => id !== team.id),
+                )
+              }
+            />
+            {teamName(team.name, team.nameDe)}
+          </label>
+        ))}
+      </fieldset>
 
       <label className="flex min-h-touch items-center gap-2">
         <Checkbox

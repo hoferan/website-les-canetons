@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\RegistrationOptionController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\RolePermissionController;
 use App\Http\Controllers\Api\SectionController;
+use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\WebsiteController;
 use App\Http\Middleware\RunPendingMigrations;
 use App\Models\ContentBlock;
@@ -189,6 +190,26 @@ Route::middleware(['auth:sanctum', 'no-store'])->group(function () {
         Route::delete('/sections/{section}', [SectionController::class, 'destroy'])
             ->whereNumber('section')
             ->middleware('etag:section');
+
+        // The équipes (#520), such as the mask makers, kept like the
+        // registers and by the same people. An équipe grants nothing either
+        // (ADR 0051), and no public page reads them yet.
+        Route::get('/teams', [TeamController::class, 'index']);
+        Route::post('/teams', [TeamController::class, 'store']);
+
+        // Before the parameterised routes, so `order` never binds as an id.
+        // No `etag:`: the body is the whole order, see the controller.
+        Route::put('/teams/order', [TeamController::class, 'reorder']);
+
+        Route::get('/teams/{team}', [TeamController::class, 'show'])
+            ->whereNumber('team')
+            ->middleware('etag:team');
+        Route::patch('/teams/{team}', [TeamController::class, 'update'])
+            ->whereNumber('team')
+            ->middleware('etag:team');
+        Route::delete('/teams/{team}', [TeamController::class, 'destroy'])
+            ->whereNumber('team')
+            ->middleware('etag:team');
 
         // The committee's seats. Gated rather than public beside /committee:
         // that page shows only a name and a heading, and the reference table
