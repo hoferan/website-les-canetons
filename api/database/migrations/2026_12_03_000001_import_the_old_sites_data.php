@@ -22,8 +22,10 @@ use Illuminate\Support\Str;
  * one transaction, and the tables are dropped only after it commits.
  *
  * WHAT DOES NOT COME OVER AS IT WAS is logged as a warning, one line per old
- * row, in _api/storage/logs. A member whose instrument is no register comes
- * over without one; old roles and password hashes do not come over at all.
+ * row, in _api/storage/logs: a member whose instrument is no register, a
+ * member imported with `takes_part` off, an old moderator or admin. Password
+ * hashes and the old roles do not come over; only the old committee gets a
+ * role, `committee`.
  */
 return new class extends Migration
 {
@@ -53,9 +55,11 @@ return new class extends Migration
     }
 
     /**
-     * Every old user, as a member holding `member` and `musician`. On the old
-     * site every member could answer an event, the committee and the make-up
-     * team included, and `musician` is what lets them answer here.
+     * Every old user, as a member (ADR 0051). Each holds the baseline role,
+     * which lets them answer; the old committee ("Comite") also gets the
+     * `committee` role. `takes_part` is off only for somebody with no register
+     * who never answered on the old site, as André decided on 2026-12-02: the
+     * committee switches them back on at the cutover if they take part.
      *
      * @return array<int, int> member id by old user id
      */
@@ -66,7 +70,10 @@ return new class extends Migration
         $instruments = Schema::hasTable('legacy_instruments')
             ? DB::table('legacy_instruments')->pluck('name', 'id')
             : collect();
-        $roles = DB::table('roles')->whereIn('key', ['member', 'musician'])->pluck('id')->all();
+        $roles = DB::table('roles')->whereIn('key', ['member', 'committee'])->pluck('id', 'key');
+        $answered = Schema::hasTable('legacy_responses')
+            ? DB::table('legacy_responses')->distinct()->pluck('user_id')->map(fn ($id): int => (int) $id)->flip()
+            : collect();
 
         // One hash for every imported account, of a secret nobody keeps: the
         // committee issues each password (ADR 0016). Made with the server's
@@ -91,9 +98,11 @@ return new class extends Migration
                 $this->warn("legacy user {$user->id}: instrument \"{$instrument}\" is no register, imported without one");
             }
             if (($user->role ?? 'user') !== 'user') {
-                $this->warn("legacy user {$user->id}: was {$user->role} on the old site; grant roles on /members");
+                $this->warn("legacy user {$user->id}: was {$user->role} on the old site; grant further roles on /members");
             }
 
+            $committee = $instrument !== null && $this->registerKey($instrument) === 'comite';
+            $takesPart = $sectionId !== null || $answered->has((int) $user->id);
             $memberId = DB::table('members')->where('username', $username)->value('id');
 
             if ($memberId === null) {
@@ -106,12 +115,20 @@ return new class extends Migration
                     'password' => $password,
                     'must_change_password' => true,
                     'public_visible' => false,
+                    'takes_part' => $takesPart,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
+
+                if (! $takesPart) {
+                    $this->warn("legacy user {$user->id} ({$username}): no register and never answered on the old site, imported with Participe aux événements off; switch it on on /members if they take part");
+                }
             }
 
-            foreach ($roles as $roleId) {
+            foreach ([$roles->get('member'), $committee ? $roles->get('committee') : null] as $roleId) {
+                if ($roleId === null) {
+                    continue;
+                }
                 $held = DB::table('member_roles')->where('member_id', $memberId)->where('role_id', $roleId)->exists();
 
                 if (! $held) {

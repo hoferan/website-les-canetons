@@ -418,15 +418,18 @@ that QA runs the same commit.
    - The `BOOTSTRAP_ADMIN_USERNAME` account logs in and is asked to change
      its password.
    - The old site's members are on `/members` and its events in the planning,
-     with their answers. Every imported member holds `member` and `musician`,
-     and nobody can log in as one until the committee sets their password
-     there (ADR 0016). Their names are split from the old usernames ("AnnaE"
+     with their answers. Every imported member holds `member`, so all of them
+     can answer, and the old committee also holds `Comité`. Nobody can log in
+     as one until the committee sets their password there (ADR 0016). Their names are split from the old usernames ("AnnaE"
      is Anna E), so correct them too. A username the server already had, such
      as the `BOOTSTRAP_ADMIN_USERNAME` account, counts as the same person and
      gets that person's answers.
    - `_api/storage/logs/laravel.log`, downloaded over FTP, lists as warnings
      what did not come over as it was: members whose old instrument is no
-     register, and the old moderators and admin, whose roles you grant by hand.
+     register, the old moderators and admin, whose other roles you grant by
+     hand, and the members imported with "Participe aux événements" off,
+     because they have no register and never answered on the old site. Switch
+     it on for anyone among them who takes part.
    - The cookie checks in
      [Checking a server after a cutover](#checking-a-server-after-a-cutover).
 

@@ -42,19 +42,25 @@ and the data never leaves the server.
 
 Two migrations do it. `2026_09_04_000001` sorts before the drop and renames the
 four old tables to `legacy_*`, but only while each still has the old site's
-shape. `2026_12_01_000001` runs after every table it writes to exists, imports
+shape. `2026_12_03_000001` runs after every table it writes to exists, imports
 the rows and drops the `legacy_*` tables. On TEST, in CI and on a fresh database
 there are no old tables, and both do nothing.
 
-- Every old user becomes a `members` row with the baseline role `member` and the
-  role `musician`. On the old site every member could answer an event, the
-  committee and the make-up team included, and `musician` is what lets a member
-  answer here. The register comes from the old instrument, matched to `sections`
-  by name; an instrument that is no register, such as "Comite", leaves the
-  member without one. The old site stored no names, so first and last names are
-  split from the username, and the committee corrects them.
-- Old password hashes and roles stay behind. The committee issues every password
-  ([ADR-0016](0016-the-committee-issues-every-password.md)) and grants every role.
+- Every old user becomes a `members` row with the baseline role `member`, which
+  lets every member answer
+  ([ADR-0051](0051-every-member-answers-a-switch-decides-who-is-expected.md)). The
+  old committee, whose instrument was "Comite", also gets the `committee` role.
+- The register comes from the old instrument, matched to `sections` by name. The
+  make-up team ("Maquillage") goes into an équipe of that name, and any other
+  instrument that is no register leaves the member without one. The old site
+  stored no names, so first and last names are split from the username, and the
+  committee corrects them.
+- `takes_part` is on, except for a member with no register who never answered
+  on the old site. André decided on 2026-12-02 that they are probably not taking
+  part; the log names them, so the committee can switch anyone back on.
+- Old password hashes and the other old roles stay behind. The committee issues
+  every password ([ADR-0016](0016-the-committee-issues-every-password.md)) and
+  grants the other roles.
 - Every old event becomes a published `events` row. Its times are read as
   Europe/Zurich wall-clock time and stored in UTC like every other event, and an
   event the old site flagged `weekend` ends on the following day.

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The old domain's tables are dropped rather than adopted. On a server still
  * holding the old site, 2026_09_04_000001 has already renamed the four whose
- * rows 2026_12_01_000001 imports to `legacy_*` (ADR 0050), so what this drops
+ * rows 2026_12_03_000001 imports to `legacy_*` (ADR 0050), so what this drops
  * there is the old bookings.
  *
  * Order matters: children before parents, because responses and users hold

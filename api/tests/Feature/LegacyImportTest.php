@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Member;
+use App\Support\Permission;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
- * 2026_09_04_000001 sets the old site's tables aside and 2026_12_01_000001
+ * 2026_09_04_000001 sets the old site's tables aside and 2026_12_03_000001
  * imports them (ADR 0050).
  *
  * No test database has the old tables, so each test builds them in the shape
@@ -27,7 +28,7 @@ class LegacyImportTest extends TestCase
 
     private const SET_ASIDE = '2026_09_04_000001_set_aside_the_old_sites_data';
 
-    private const IMPORT = '2026_12_01_000001_import_the_old_sites_data';
+    private const IMPORT = '2026_12_03_000001_import_the_old_sites_data';
 
     protected function tearDown(): void
     {
@@ -54,7 +55,7 @@ class LegacyImportTest extends TestCase
         $this->assertTrue(Schema::hasTable('legacy_instruments'));
         $this->assertTrue(Schema::hasTable('legacy_responses'));
         $this->assertFalse(Schema::hasTable('users'));
-        $this->assertSame(3, DB::table('legacy_users')->count());
+        $this->assertSame(4, DB::table('legacy_users')->count());
         // The rebuild's own events table has no start_time, so it stays.
         $this->assertFalse(Schema::hasTable('legacy_events'));
         $this->assertTrue(Schema::hasColumn('events', 'starts_at'));
@@ -70,6 +71,7 @@ class LegacyImportTest extends TestCase
             'annae' => ['Anna', 'E', 'Trompettes'],
             'dorad' => ['Dora', 'D', null],
             'jeanluc' => ['Jean', 'Luc', 'Batteurs'],
+            'marak' => ['Mara', 'K', null],
         ], DB::table('members')
             ->leftJoin('sections', 'sections.id', '=', 'members.section_id')
             ->orderBy('username')
@@ -77,14 +79,32 @@ class LegacyImportTest extends TestCase
             ->mapWithKeys(fn (object $m): array => [$m->username => [$m->first_name, $m->last_name, $m->name]])
             ->all());
 
-        // Musician without a register too: on the old site every member could answer.
-        $this->assertSame(['annae', 'dorad', 'jeanluc'], $this->holders('member'));
-        $this->assertSame(['annae', 'dorad', 'jeanluc'], $this->holders('musician'));
+        $this->assertSame(['annae', 'dorad', 'jeanluc', 'marak'], $this->holders('member'));
+        // The old committee ("Comite") reads guest lists and the inbox here too.
+        $this->assertSame(['dorad'], $this->holders('committee'));
         $this->assertSame([], $this->holders('direction'), 'an old moderator must not become an administrator');
+
+        // Everyone may answer (ADR 0051).
+        foreach (Member::all() as $member) {
+            $this->assertTrue($member->hasPermission(Permission::AttendanceRespond), "{$member->username} cannot answer");
+        }
 
         $anna = Member::query()->where('username', 'annae')->sole();
         $this->assertTrue($anna->must_change_password);
         $this->assertFalse($anna->public_visible);
+    }
+
+    public function test_only_somebody_with_no_register_who_never_answered_is_switched_off(): void
+    {
+        $this->createOldTables();
+
+        $this->migration(self::IMPORT)->up();
+
+        // Dora has no register but answered on the old site; Mara has neither.
+        $this->assertSame(
+            ['annae' => 1, 'dorad' => 1, 'jeanluc' => 1, 'marak' => 0],
+            DB::table('members')->orderBy('username')->pluck('takes_part', 'username')->map(fn ($v): int => (int) $v)->all(),
+        );
     }
 
     public function test_no_password_opens_an_imported_account(): void
@@ -161,7 +181,7 @@ class LegacyImportTest extends TestCase
         $this->createOldTables();
         $this->migration(self::IMPORT)->up();
         $before = $this->snapshot();
-        $this->assertCount(3, $before['members'], 'the first run imported nothing');
+        $this->assertCount(4, $before['members'], 'the first run imported nothing');
 
         // What a retry meets when the first run committed but died before dropping.
         $this->createOldTables();
@@ -192,7 +212,8 @@ class LegacyImportTest extends TestCase
         $this->migration(self::IMPORT)->up();
 
         $log->shouldHaveReceived('warning', ['Importing the old site: legacy user 2: instrument "Comite" is no register, imported without one']);
-        $log->shouldHaveReceived('warning', ['Importing the old site: legacy user 2: was moderator on the old site; grant roles on /members']);
+        $log->shouldHaveReceived('warning', ['Importing the old site: legacy user 2: was moderator on the old site; grant further roles on /members']);
+        $log->shouldHaveReceived('warning', ['Importing the old site: legacy user 4 (marak): no register and never answered on the old site, imported with Participe aux événements off; switch it on on /members if they take part']);
     }
 
     public function test_without_the_old_tables_it_does_nothing(): void
@@ -251,11 +272,13 @@ class LegacyImportTest extends TestCase
             ['id' => 1, 'name' => 'Trompette'],
             ['id' => 2, 'name' => 'Comite'],
             ['id' => 3, 'name' => 'Batterie'],
+            ['id' => 4, 'name' => 'Maquillage'],
         ]);
         DB::table("{$prefix}users")->insert([
             ['id' => 1, 'username' => 'AnnaE', 'password' => '$2y$10$oldsitehash', 'role' => 'user', 'instrument_id' => 1],
             ['id' => 2, 'username' => 'DoraD', 'password' => '$2y$10$oldsitehash', 'role' => 'moderator', 'instrument_id' => 2],
             ['id' => 3, 'username' => 'JeanLuc', 'password' => '$2y$10$oldsitehash', 'role' => 'user', 'instrument_id' => 3],
+            ['id' => 4, 'username' => 'MaraK', 'password' => '$2y$10$oldsitehash', 'role' => 'user', 'instrument_id' => 4],
         ]);
         if ($withEvents) {
             DB::table("{$prefix}events")->insert([

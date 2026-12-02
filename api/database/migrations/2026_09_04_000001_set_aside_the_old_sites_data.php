@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Renames the old site's users, instruments, events and answers to `legacy_*`,
- * so 2026_09_05_000001 does not drop them and 2026_12_01_000001 can import them
+ * so 2026_09_05_000001 does not drop them and 2026_12_03_000001 can import them
  * (ADR 0050).
  *
  * It sorts before the drop on purpose. On QA and PROD every migration is
@@ -38,7 +38,7 @@ return new class extends Migration
     }
 
     /**
-     * Nothing to undo: 2026_12_01_000001 drops the `legacy_*` tables once it
+     * Nothing to undo: 2026_12_03_000001 drops the `legacy_*` tables once it
      * has read them.
      */
     public function down(): void {}
