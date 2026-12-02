@@ -77,7 +77,6 @@ class MemberIndexTest extends TestCase
             ->named('Camille', 'Committee')
             ->inSection($section)
             ->publiclyVisible()
-            ->musician()
             ->committee()
             ->create(['committee_function_id' => CommitteeFunction::where('name', 'Présidente')->sole()->id]);
 
@@ -101,9 +100,10 @@ class MemberIndexTest extends TestCase
         $this->assertTrue($camille['publicVisible']);
         $this->assertFalse($camille['mustChangePassword']);
         $this->assertEqualsCanonicalizing(
-            [Role::baseline()->id, Role::where('key', 'musician')->sole()->id, $role->id],
+            [Role::baseline()->id, $role->id],
             $camille['roleIds'],
         );
+        $this->assertTrue($camille['takesPart']);
         $this->assertNull($camille['lastLoginAt']);
     }
 

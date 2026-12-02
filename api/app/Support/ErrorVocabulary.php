@@ -100,9 +100,11 @@ final class ErrorVocabulary
 
         // Spells out whose permission is missing. A 403 normally reads as "ask
         // for access", but the caller already holds what the on-behalf route
-        // requires; it is the member they answer for who is not asked to answer.
+        // requires; it is the member they answer for who cannot answer. Every
+        // account holds it through the baseline role, so only a hand edit in
+        // the database produces this.
         'not_answerable' => [403, 'The member this answer is for holds no role granting attendance.respond, '
-            .'so no answer is expected from them and none can be recorded on their behalf.'],
+            .'so no answer can be recorded on their behalf.'],
 
         // -------------------------------------------------------- what exists
 

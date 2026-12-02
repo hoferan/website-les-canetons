@@ -24,7 +24,7 @@ test("shows who the member is: name, identifiant, pupitre, seat and roles", asyn
   expect(field("Pupitre")).toBe("Trombones");
   expect(field("Fonction au comité")).toBe("Responsable intendance");
   // Translated by key through roleName, never the raw key.
-  expect(field("Rôles")).toBe("Comité, Membre, Musicien·ne");
+  expect(field("Rôles")).toBe("Comité, Membre");
 });
 
 test("says so when the member sits on no committee seat", async () => {
@@ -32,7 +32,7 @@ test("says so when the member sits on no committee seat", async () => {
   await renderWithSession(<Account />, { route: "/account" });
 
   expect(field("Fonction au comité")).toBe("Aucune");
-  expect(field("Rôles")).toBe("Membre, Musicien·ne");
+  expect(field("Rôles")).toBe("Membre");
 });
 
 test("says so when the session holds no role at all", async () => {
@@ -69,8 +69,8 @@ test("names a role by what the committee typed, in the page's language", async (
 });
 
 test("says so when the member is in no register, without claiming they do not play", async () => {
-  // A register is display only (#192). Ulysse holds musician and answers
-  // events in no register, so "Ne joue pas" would be wrong for him.
+  // A register is display only (#192). Ulysse takes part in events in no
+  // register, so "Ne joue pas" would be wrong for him.
   setMockUser("demo.unplaced");
   await renderWithSession(<Account />, { route: "/account" });
 
@@ -85,7 +85,7 @@ test("shows the identity card in German", async () => {
   expect(field("Benutzername")).toBe("demo.committee");
   expect(field("Register")).toBe("Trombones");
   expect(field("Funktion im Vorstand")).toBe("Responsable intendance");
-  expect(field("Rollen")).toBe("Vorstand, Mitglied, Musiker·in");
+  expect(field("Rollen")).toBe("Vorstand, Mitglied");
 });
 
 /** The absence of any password field keeps the form off this page. */

@@ -24,7 +24,9 @@ class ChaseListTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->organiser = Member::factory()->administrator()->create();
+        // An account that only administers, so switched off, like
+        // demo.direction: the lists below are the players'.
+        $this->organiser = Member::factory()->administrator()->notTakingPart()->create();
         $this->event = Event::factory()->create();
     }
 
@@ -40,9 +42,9 @@ class ChaseListTest extends TestCase
 
     public function test_a_player_cannot_see_who_has_not_replied(): void
     {
-        // Answering is every musician's; reading who has not answered is the
+        // Answering is everybody's; reading who has not answered is the
         // committee's.
-        $this->actingAsMember(Member::factory()->inSection('Cloches')->musician()->create())
+        $this->actingAsMember(Member::factory()->inSection('Cloches')->create())
             ->getJson($this->url())
             ->assertStatus(403)
             ->assertJson(['code' => 'access_denied']);
@@ -60,13 +62,13 @@ class ChaseListTest extends TestCase
         $this->actingAsMember($viewer)->getJson($this->url())->assertOk();
     }
 
-    public function test_it_lists_every_answerable_member_including_the_silent_ones(): void
+    public function test_it_lists_every_expected_member_including_the_silent_ones(): void
     {
         // Returning only the answers would push "who has not replied?" into a
         // client-side diff against a separately fetched roster, two requests
         // that can disagree.
-        $answered = Member::factory()->named('Perrine', 'Player')->inSection('Cloches')->musician()->create();
-        $silent = Member::factory()->named('Nadia', 'Sansconnexion')->inSection('Batteurs')->musician()->create();
+        $answered = Member::factory()->named('Perrine', 'Player')->inSection('Cloches')->create();
+        $silent = Member::factory()->named('Nadia', 'Sansconnexion')->inSection('Batteurs')->create();
 
         Attendance::factory()->create([
             'event_id' => $this->event->id,
@@ -81,32 +83,59 @@ class ChaseListTest extends TestCase
         $this->assertNull($byId[$silent->id]['attendance']);
     }
 
-    public function test_a_member_without_attendance_respond_never_appears(): void
+    public function test_a_member_switched_off_is_not_chased(): void
     {
-        // The organiser holds no musician role, so listing her would put a
-        // permanent "pas de réponse" on a screen meant to be emptied. A
-        // register without the role does not put anybody on it either: it
-        // only labels a row.
-        $registerOnly = Member::factory()->inSection('Cloches')->create();
+        // The organiser takes no part, so listing her would put a permanent
+        // "sans réponse" on a screen meant to be emptied. A register does not
+        // put anybody on it either: it only labels a row.
+        $onBreak = Member::factory()->inSection('Cloches')->notTakingPart()->create();
 
         $response = $this->actingAsMember($this->organiser)->getJson($this->url())->assertOk();
         $listed = array_column($response->json('data'), 'memberId');
 
         $this->assertNotContains($this->organiser->id, $listed);
-        $this->assertNotContains($registerOnly->id, $listed);
+        $this->assertNotContains($onBreak->id, $listed);
     }
 
-    public function test_a_musician_without_a_register_is_chased_all_the_same(): void
+    public function test_a_member_switched_off_who_answered_is_listed_with_the_answer(): void
     {
-        // The permission puts somebody on the list, not the register, so a
-        // musician with no register is still chased.
-        $unplaced = Member::factory()->musician()->create();
+        // Their answer counts: somebody on a break who comes anyway is one
+        // more yes. Only this event's answer puts them on this event's list.
+        $onBreak = Member::factory()->inSection('Cloches')->notTakingPart()->create();
+        Attendance::factory()->create(['event_id' => $this->event->id, 'member_id' => $onBreak->id]);
+        $elsewhere = Member::factory()->notTakingPart()->create();
+        Attendance::factory()->create(['member_id' => $elsewhere->id]);
+
+        $rows = collect($this->actingAsMember($this->organiser)->getJson($this->url())->assertOk()->json('data'))
+            ->keyBy('memberId');
+
+        $this->assertSame('yes', $rows[$onBreak->id]['attendance']['status']);
+        $this->assertArrayNotHasKey($elsewhere->id, $rows->all());
+    }
+
+    public function test_a_switched_off_member_can_answer_for_themselves(): void
+    {
+        $onBreak = Member::factory()->inSection('Cloches')->notTakingPart()->create();
+
+        $this->actingAsMember($onBreak)
+            ->putJson("/api/v1/events/{$this->event->id}/attendance", ['status' => 'yes'])
+            ->assertOk();
+
+        $listed = array_column($this->actingAsMember($this->organiser)->getJson($this->url())->json('data'), 'memberId');
+        $this->assertContains($onBreak->id, $listed);
+    }
+
+    public function test_a_member_without_a_register_is_chased_all_the_same(): void
+    {
+        // The switch puts somebody on the list, not the register, so a
+        // member with no register is still chased.
+        $unplaced = Member::factory()->create();
 
         $entry = collect(
             $this->actingAsMember($this->organiser)->getJson($this->url())->json('data')
         )->firstWhere('memberId', $unplaced->id);
 
-        $this->assertNotNull($entry, 'a holder of attendance.respond must be on the chase list');
+        $this->assertNotNull($entry, 'a member who takes part must be on the chase list');
         $this->assertNull($entry['sectionName']);
         $this->assertNull($entry['attendance']);
     }
@@ -115,7 +144,7 @@ class ChaseListTest extends TestCase
     {
         // assertSame on values, not assertJsonStructure: key presence alone
         // stays green through a field swap.
-        $player = Member::factory()->named('Perrine', 'Player')->inSection('Cloches')->musician()->create();
+        $player = Member::factory()->named('Perrine', 'Player')->inSection('Cloches')->create();
         Attendance::factory()->no()->recordedBy($this->organiser)->create([
             'event_id' => $this->event->id,
             'member_id' => $player->id,
@@ -137,7 +166,7 @@ class ChaseListTest extends TestCase
     public function test_it_shows_only_this_events_answers(): void
     {
         // An answer to another event must not appear against this one.
-        $player = Member::factory()->inSection('Cloches')->musician()->create();
+        $player = Member::factory()->inSection('Cloches')->create();
         Attendance::factory()->create(['member_id' => $player->id]);
 
         $entry = collect(
@@ -149,8 +178,8 @@ class ChaseListTest extends TestCase
 
     public function test_it_is_ordered_by_name(): void
     {
-        Member::factory()->named('Zoé', 'Zwahlen')->inSection('Cloches')->musician()->create();
-        Member::factory()->named('Alain', 'Aebischer')->inSection('Cloches')->musician()->create();
+        Member::factory()->named('Zoé', 'Zwahlen')->inSection('Cloches')->create();
+        Member::factory()->named('Alain', 'Aebischer')->inSection('Cloches')->create();
 
         $names = array_column(
             $this->actingAsMember($this->organiser)->getJson($this->url())->json(),
@@ -167,7 +196,7 @@ class ChaseListTest extends TestCase
         // Two data queries whatever the roster size: the players with their
         // register, and this event's answers. The screen is read on a phone
         // at a rehearsal, and a hasMany per row would be an N+1.
-        Member::factory()->count(15)->inSection('Cloches')->musician()->create()
+        Member::factory()->count(15)->inSection('Cloches')->create()
             ->each(fn (Member $m) => Attendance::factory()->create([
                 'event_id' => $this->event->id,
                 'member_id' => $m->id,

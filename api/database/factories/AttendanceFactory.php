@@ -20,10 +20,9 @@ class AttendanceFactory extends Factory
     {
         return [
             'event_id' => Event::factory(),
-            // A player by default: only a holder of attendance.respond can
-            // answer, so the application never creates a row for anybody else.
-            // The register is there only because a real player has one.
-            'member_id' => Member::factory()->inSection('Cloches')->musician(),
+            // A player by default, expected at events. The register is there
+            // only because a real player has one.
+            'member_id' => Member::factory()->inSection('Cloches'),
             'status' => AttendanceStatus::Yes,
             'note' => null,
             'recorded_by_member_id' => null,

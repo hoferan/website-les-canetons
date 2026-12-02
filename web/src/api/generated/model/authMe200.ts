@@ -317,6 +317,8 @@ export type AuthMe200 = {
   firstName: string;
   lastName: string;
   mustChangePassword: boolean;
+  /** Whether events expect an answer from them. When false they may still answer, but no event is owed. */
+  takesPart: boolean;
   permissions: string[];
   /**
    * The register they play in, or null if they do not play.

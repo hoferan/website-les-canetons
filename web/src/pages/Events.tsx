@@ -71,7 +71,7 @@ import { usePageTitle } from "../components/pageTitle";
  */
 export function Events() {
   usePageTitle(t("events.heading"));
-  const { can, config } = useSession();
+  const { can, config, user } = useSession();
   const queryClient = useQueryClient();
   const [showingPast, setShowingPast] = useState(false);
 
@@ -154,11 +154,12 @@ export function Events() {
   const events = shown.filter((event) => !isDraft(event));
 
   // The split that makes the top block a to-do list. Past events never enter
-  // it, and nothing does for somebody without attendance.respond:
-  // `myAttendance` is null on every event for somebody who organises and plays
-  // nothing, so the split would file the whole planning as owed with no way
-  // to answer it. The permission decides this, not the register.
-  const answerable = can("attendance.respond") && !showingPast;
+  // it, and nothing does for somebody who is not expected at events
+  // (`takesPart` off, ADR 0051): an account that only administers would find
+  // the whole planning filed as owed. They may still answer on any card
+  // below. Nothing enters it without attendance.respond either, since there
+  // would be no way to answer. The register decides neither.
+  const answerable = can("attendance.respond") && user?.takesPart === true && !showingPast;
 
   // The top block partitions on what was owed when this list was built, not
   // on `myAttendance` as it stands, so answering leaves the card in place

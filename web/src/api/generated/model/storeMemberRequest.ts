@@ -326,9 +326,10 @@
  * baseline role, which every account holds; any other role is a separate call
  * to `PUT /api/v1/members/{member}/roles`.
  *
- * `sectionId` is the register the member plays in. A member with no register
- * is not answerable for events and never appears in an attendance list, which
- * is how somebody who organises but does not play is recorded.
+ * `sectionId` is the register the member plays in, and grants nothing.
+ * Whether events expect an answer from the member is `takesPart`, on unless
+ * sent off, which is how an account that only administers the site is
+ * recorded (ADR 0051).
  */
 export interface StoreMemberRequest {
   /** @maxLength 255 */
@@ -342,7 +343,7 @@ export interface StoreMemberRequest {
    */
   username: string;
   /**
-   * The register the member plays in, from `GET /api/v1/sections`. Null for somebody who organises but does not play; they are then never listed for attendance.
+   * The register the member plays in, from `GET /api/v1/sections`. Null for somebody who does not play. Display only: it decides nothing about attendance.
    * @nullable
    */
   sectionId?: number | null;
@@ -358,4 +359,6 @@ export interface StoreMemberRequest {
   instructorOfSectionId?: number | null;
   /** Whether the member's name may appear on the public site. Required rather than defaulted, because many members are minors and this is decided per person. */
   publicVisible: boolean;
+  /** Whether events expect an answer from the member. Defaults to true. Send false for an account that only administers the site, or a member on a break. */
+  takesPart?: boolean;
 }

@@ -29,7 +29,7 @@ class AttendanceOnBehalfTest extends TestCase
     {
         parent::setUp();
         $this->organiser = Member::factory()->administrator()->create();
-        $this->player = Member::factory()->inSection('Cloches')->musician()->create();
+        $this->player = Member::factory()->inSection('Cloches')->create();
         $this->event = Event::factory()->create();
     }
 
@@ -46,7 +46,7 @@ class AttendanceOnBehalfTest extends TestCase
 
     public function test_a_player_cannot_answer_for_somebody_else(): void
     {
-        $other = Member::factory()->inSection('Cloches')->musician()->create();
+        $other = Member::factory()->inSection('Cloches')->create();
 
         $this->actingAsMember($other)
             ->putJson($this->url(), ['status' => 'no'])
@@ -112,17 +112,31 @@ class AttendanceOnBehalfTest extends TestCase
 
     public function test_recording_for_a_member_without_attendance_respond_is_refused(): void
     {
-        // A register without the musician role grants nothing. not_answerable,
-        // not access_denied: the organiser holds the permission this route
-        // needs, and what is missing is the target's.
-        $registerOnly = Member::factory()->inSection('Cloches')->create();
+        // Every account holds it through the baseline, so only a hand edit in
+        // the database takes it away. not_answerable, not access_denied: the
+        // organiser holds the permission this route needs, and what is
+        // missing is the target's.
+        $stripped = Member::factory()->inSection('Cloches')->withoutBaseline()->create();
 
         $this->actingAsMember($this->organiser)
-            ->putJson($this->url($registerOnly), ['status' => 'yes'])
+            ->putJson($this->url($stripped), ['status' => 'yes'])
             ->assertStatus(403)
             ->assertJson(['code' => 'not_answerable']);
 
         $this->assertSame(0, Attendance::query()->count());
+    }
+
+    public function test_the_committee_may_answer_for_a_member_switched_off(): void
+    {
+        // Not expected is not unable: somebody on a break who phones to say
+        // they will come anyway can be written down.
+        $onBreak = Member::factory()->inSection('Cloches')->notTakingPart()->create();
+
+        $this->actingAsMember($this->organiser)
+            ->putJson($this->url($onBreak), ['status' => 'yes'])
+            ->assertOk();
+
+        $this->assertSame($onBreak->id, Attendance::query()->sole()->member_id);
     }
 
     // ------------------------------------ exempt from the withdrawal reason
@@ -152,7 +166,7 @@ class AttendanceOnBehalfTest extends TestCase
         // refusal he could take back his own yes through the exempt endpoint
         // and skip the reason a withdrawn yes must carry. 409, not 403: he has
         // the permission, and the request conflicts with the state of things.
-        $both = Member::factory()->inSection('Trompettes')->musician()->administrator()->create();
+        $both = Member::factory()->inSection('Trompettes')->administrator()->create();
 
         Attendance::factory()->create([
             'event_id' => $this->event->id,
@@ -171,12 +185,14 @@ class AttendanceOnBehalfTest extends TestCase
 
     public function test_the_self_refusal_outranks_being_unanswerable(): void
     {
-        // An organiser who plays in nothing, aiming at themselves, is both
-        // self-targeting and unanswerable. cannot_record_for_self wins because
-        // it names the endpoint they should use, the same priority reasoning
-        // AccessIntegrity applies to its overlapping refusals.
-        $this->actingAsMember($this->organiser)
-            ->putJson($this->url($this->organiser), ['status' => 'yes'])
+        // An organiser without attendance.respond, aiming at themselves, is
+        // both self-targeting and unanswerable. cannot_record_for_self wins
+        // because it names the endpoint they should use, the same priority
+        // reasoning AccessIntegrity applies to its overlapping refusals.
+        $stripped = Member::factory()->administrator()->withoutBaseline()->create();
+
+        $this->actingAsMember($stripped)
+            ->putJson($this->url($stripped), ['status' => 'yes'])
             ->assertStatus(409)
             ->assertJson(['code' => 'cannot_record_for_self']);
     }

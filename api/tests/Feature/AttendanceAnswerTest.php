@@ -24,7 +24,7 @@ class AttendanceAnswerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->player = Member::factory()->inSection('Cloches')->musician()->create();
+        $this->player = Member::factory()->inSection('Cloches')->create();
         $this->event = Event::factory()->create();
     }
 
@@ -72,9 +72,9 @@ class AttendanceAnswerTest extends TestCase
 
     public function test_a_player_who_also_manages_may_still_answer(): void
     {
-        // demo.both holds musician and runs the planning, the case an
-        // either/or role model cannot express.
-        $both = Member::factory()->inSection('Trompettes')->musician()->administrator()->create();
+        // demo.both plays and runs the planning, the case an either/or role
+        // model cannot express.
+        $both = Member::factory()->inSection('Trompettes')->administrator()->create();
 
         $this->actingAsMember($both)
             ->putJson($this->url(), ['status' => 'yes'])

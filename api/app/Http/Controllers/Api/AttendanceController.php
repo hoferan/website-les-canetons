@@ -25,14 +25,15 @@ class AttendanceController extends Controller
     /**
      * List who is coming to an event.
      *
-     * Requires `attendance.view_all`. Returns every member who is answerable
-     * for the event, ordered by name, whether or not they have replied: an
-     * entry's `attendance` is `null` for somebody who has not, which is what
-     * this list is read for.
+     * Requires `attendance.view_all`. Returns every member expected to
+     * answer, ordered by name, whether or not they have replied: an entry's
+     * `attendance` is `null` for somebody who has not, which is what this
+     * list is read for.
      *
-     * Answerable means holding `attendance.respond`, whatever the member's
-     * register. A member without it, such as somebody who only organises,
-     * never appears here.
+     * Expected means `takesPart` is on, whatever the member's register. A
+     * member with it off, on a break or only administering the site, is
+     * listed only once they have answered, and their answer counts like
+     * anybody else's.
      *
      * Each entry carries the member's name and register alongside their
      * answer, and an answer says whether the direction entered it rather than
@@ -40,20 +41,25 @@ class AttendanceController extends Controller
      */
     public function index(Event $event): AnonymousResourceCollection
     {
-        // The chase list: every answerable member, not only those who replied,
+        // The chase list: every expected member, not only those who replied,
         // so "who has not replied?" needs no client-side diff against a
         // separately fetched roster.
         //
-        // Answerable means holding attendance.respond, the permission the
-        // member's own answer route requires. The register only labels a row.
+        // takes_part decides who is expected (ADR 0051). Somebody switched
+        // off who answered anyway is listed with that answer, so the yes and
+        // no counts include them, and nobody switched off is ever silent. The
+        // permission filter stays for the same reason as in
+        // EventController::counts(). The register only labels a row.
         //
-        // Two queries whatever the roster size (the permission filter is a
-        // subquery), pinned by
-        // test_the_chase_list_costs_a_fixed_number_of_queries. This screen is
-        // read on a phone at a rehearsal.
+        // Two queries whatever the roster size (both filters are subqueries),
+        // pinned by test_the_chase_list_costs_a_fixed_number_of_queries. This
+        // screen is read on a phone at a rehearsal.
         $players = Member::query()
             ->with('section')
             ->whereIn('id', EffectivePermissions::holders(Permission::AttendanceRespond))
+            ->where(fn ($listed) => $listed
+                ->where('takes_part', true)
+                ->orWhereIn('id', Attendance::query()->where('event_id', $event->id)->select('member_id')))
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->get();

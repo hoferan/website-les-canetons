@@ -102,10 +102,11 @@ enum Permission: string
     /**
      * Answering for oneself: PUT and DELETE /events/{event}/attendance.
      *
-     * Held by `musician`. Holding it is also what makes somebody answerable,
-     * so it decides who the chase list and the planning's counts include, and
-     * whom the on-behalf route accepts. Recording an answer for somebody else
-     * is AttendanceRecordForOthers and is unrelated.
+     * Held by the baseline `member` role, so every account may answer (ADR
+     * 0051). Who is expected to, and so who the chase list and the
+     * planning's counts include, is `members.takes_part`, not this. Recording
+     * an answer for somebody else is AttendanceRecordForOthers and is
+     * unrelated.
      */
     case AttendanceRespond = 'attendance.respond';
 

@@ -45,7 +45,7 @@ load-bearing:
 2. **`[L]`, not `[END]`.** This host's Apache version is unknown (it 500s on
    `<RequireAny>`) and an unknown flag 500s every request.
 3. **The fallback is a catch-all** guarded by `RewriteCond
-   %{ENV:REDIRECT_STATUS} ^$`, never `!-f`/`!-d`: the guard stops a FastCGI
+%{ENV:REDIRECT_STATUS} ^$`, never `!-f`/`!-d`: the guard stops a FastCGI
    loop, the catch-all keeps files like the dead `config.php` from being
    served. An unknown URL answers **200 with the SPA's 404 view**, on purpose.
 4. **Any new redirect is dangerous.** mod_alias sees the internal paths of the
@@ -115,13 +115,13 @@ needs a database export first. ADRs 0008 and 0030.
 
 **`docs/traps.md` collects the things that cost real debugging time and are not
 obvious from the code.** Read the entries for whatever you are about to touch
-*before* you start.
+_before_ you start.
 
-| Home | For |
-| --- | --- |
-| A comment at the line | Anyone editing that code will see it |
-| `docs/traps.md` | You need it *before* opening a file, so no comment could reach you |
-| This file | It changes what you do by default on **every** task |
+| Home                  | For                                                                |
+| --------------------- | ------------------------------------------------------------------ |
+| A comment at the line | Anyone editing that code will see it                               |
+| `docs/traps.md`       | You need it _before_ opening a file, so no comment could reach you |
+| This file             | It changes what you do by default on **every** task                |
 
 Keep a trap in one of them, not several. This file is loaded into every
 session.
@@ -142,22 +142,22 @@ code comment gives its reason in place, or points at an ADR or an issue. ADR
 
 This project ships with [Superpowers](https://github.com/obra/superpowers) skills in `.claude/skills/`. These are loaded automatically at session start. Always use the `Skill` tool to invoke them — never read skill files manually.
 
-| Skill | When to use |
-|-------|-------------|
-| `brainstorming` | Before implementing any feature or change |
-| `writing-plans` | When given a spec or multi-step task |
-| `executing-plans` | When running an existing plan |
-| `subagent-driven-development` | For parallel implementation tasks |
-| `test-driven-development` | Before writing any implementation code |
-| `systematic-debugging` | On any bug or test failure |
-| `verification-before-completion` | Before claiming work is done |
-| `requesting-code-review` | After completing a feature |
-| `receiving-code-review` | When acting on review feedback |
-| `finishing-a-development-branch` | When ready to integrate work |
-| `dispatching-parallel-agents` | For 2+ independent tasks |
-| `using-git-worktrees` | For isolated feature work |
-| `writing-skills` | When creating or editing skills |
-| `using-superpowers` | Use when starting any conversation |
+| Skill                            | When to use                               |
+| -------------------------------- | ----------------------------------------- |
+| `brainstorming`                  | Before implementing any feature or change |
+| `writing-plans`                  | When given a spec or multi-step task      |
+| `executing-plans`                | When running an existing plan             |
+| `subagent-driven-development`    | For parallel implementation tasks         |
+| `test-driven-development`        | Before writing any implementation code    |
+| `systematic-debugging`           | On any bug or test failure                |
+| `verification-before-completion` | Before claiming work is done              |
+| `requesting-code-review`         | After completing a feature                |
+| `receiving-code-review`          | When acting on review feedback            |
+| `finishing-a-development-branch` | When ready to integrate work              |
+| `dispatching-parallel-agents`    | For 2+ independent tasks                  |
+| `using-git-worktrees`            | For isolated feature work                 |
+| `writing-skills`                 | When creating or editing skills           |
+| `using-superpowers`              | Use when starting any conversation        |
 
 ## Architecture
 
@@ -187,6 +187,7 @@ This project ships with [Superpowers](https://github.com/obra/superpowers) skill
 
   The PWA manifest link keeps `crossorigin="use-credentials"`, or the fetch
   fails behind TEST/QA Basic Auth.
+
 - **Images in `web/public/assets/img/` have a budget**: longest edge 1920px,
   JPEG quality 82, progressive, no EXIF, at most 600 KB.
   `tools/image-budget.mjs` enforces only the edge and the size; the rest is on
@@ -219,7 +220,7 @@ This project ships with [Superpowers](https://github.com/obra/superpowers) skill
 - **The API reference is `GET /api/docs`**, behind `API_DOCS_ENABLED` (default
   on; off answers 404), reading the committed `openapi.json`.
 - **Everything lives under `/api/v1/*`**, from `withRouting(apiPrefix:
-  ApiVersion::PREFIX)` in `api/bootstrap/app.php`. `api/routes/meta.php`
+ApiVersion::PREFIX)` in `api/bootstrap/app.php`. `api/routes/meta.php`
   (docs, migrate, health) is deliberately outside it.
 - **API layout:** routes in `api/routes/api.php`, each commented with why it is
   public or which permission gates it; controllers in
@@ -228,10 +229,12 @@ This project ships with [Superpowers](https://github.com/obra/superpowers) skill
 - **Auth is Sanctum's stateful SPA cookie flow** (ADR 0010). **Authorization
   checks a permission, never a role** (ADR 0014): permissions are the cases of
   `App\Support\Permission`, roles are data grouping them, and the
-  `permission:<name>` middleware is the only enforcement. Answering an event is
-  `attendance.respond`, through the `musician` role; a register grants nothing.
-  Every account holds the fixed baseline role `member` (`events.view`,
-  `account.manage`). The SPA's `can()` mirrors permissions for UX only.
+  `permission:<name>` middleware is the only enforcement. Every account holds
+  the fixed baseline role `member` (`events.view`, `account.manage`,
+  `attendance.respond`), so every member may answer events. Who is _expected_
+  to, on the chase list and in the counts, is `members.takes_part`, a switch
+  per person, never a role or a register (ADR 0051). The SPA's `can()` mirrors
+  permissions for UX only.
   `AccessDecidedByPermissionTest`, `PermissionMiddlewareTest` (with its
   `SESSION_ONLY` list) and an ESLint `no-restricted-syntax` rule fail the build
   if access is decided any other way.
@@ -253,13 +256,13 @@ npm run smoke       # HTTP smoke checks against the built artifact (12 checks)
 npm run dev:down    # stop
 ```
 
-| URL | What |
-| --- | --- |
-| http://localhost:5173 | Vite with HMR, proxying `/api` and `/sanctum` to :8090. Day-to-day work |
+| URL                   | What                                                                           |
+| --------------------- | ------------------------------------------------------------------------------ |
+| http://localhost:5173 | Vite with HMR, proxying `/api` and `/sanctum` to :8090. Day-to-day work        |
 | http://localhost:8090 | Apache serving the **built** `dist/build/`, for parity checks; no source edits |
-| http://localhost:8091 | DbGate, opens straight into `lescanetons` |
-| http://localhost:8025 | Mailpit |
-| `localhost:3307` | MariaDB |
+| http://localhost:8091 | DbGate, opens straight into `lescanetons`                                      |
+| http://localhost:8025 | Mailpit                                                                        |
+| `localhost:3307`      | MariaDB                                                                        |
 
 Both are one origin, so Sanctum's cookie flow is real in each. The dev origin is
 in `SANCTUM_STATEFUL_DOMAINS` in `docker/api/env.docker` only.
@@ -277,16 +280,17 @@ table.
 
 **Seeded accounts**, password `demo` (`DevSeeder`; registers and roles come
 from migration `2026_09_07_000001`, and `comite.local` from
-`2026_09_07_000002`). Every account holds `member`, and everyone in a register
-holds `musician`. Describe them by what they can do:
+`2026_09_07_000002`). Every account holds `member`, so everyone may answer
+events, and everyone but `demo.direction` takes part. Describe them by what they
+can do:
 
-| Login | Can |
-| --- | --- |
-| `demo.direction` | `direction`: every permission but the three account-level ones. No register, never in an attendance list |
-| `demo.player` | Cloches: answers events, nothing more |
-| `demo.both` | Trompettes and `direction`: answers and manages. The case an either/or role model breaks |
-| `demo.committee` | Trombones and `committee`: guest lists and inbox, read only |
-| `demo.young` | Batteurs. A parent uses the child's login |
+| Login            | Can                                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `demo.direction` | `direction`: every permission but the three account-level ones. No register, takes no part, so never in an attendance list |
+| `demo.player`    | Cloches: answers events, nothing more                                                                                      |
+| `demo.both`      | Trompettes and `direction`: answers and manages. The case an either/or role model breaks                                   |
+| `demo.committee` | Trombones and `committee`: guest lists and inbox, read only                                                                |
+| `demo.young`     | Batteurs. A parent uses the child's login                                                                                  |
 
 The mocked backend (`web/src/mocks/`) has its own fixtures; its `demo.both`
 must change their password first.
@@ -353,19 +357,19 @@ one**: a prose tracker goes stale silently; a merged PR closes its issue.
 
 ADR 0014 has the reasoning.
 
-| Thing | Changed by |
-| --- | --- |
-| The permission set (`App\Support\Permission`) | developer, code + deploy — a permission is real only if middleware checks it |
-| UI text (`web/src/i18n/`) | developer, code + deploy |
-| Which roles exist, their names and grants | `roles.manage`, on `/roles`. The baseline role is fixed |
-| The registers, their order and both names | `members.manage`, on `/registers` |
-| Members: identity, register, roles, password | `members.manage` |
-| One's own password | any account holder |
-| Events | `events.manage` |
-| One's own answer to an event | `attendance.respond` |
-| Somebody else's answer | `attendance.record_for_others` |
-| Photos: the library on `/media`, and each photo slot on the page that shows it | `images.manage` |
-| The public pages' blocks, the band's name, contacts and links, edited in place with "Modifier la page" | `content.manage` (ADR 0038) |
+| Thing                                                                                                  | Changed by                                                                   |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| The permission set (`App\Support\Permission`)                                                          | developer, code + deploy — a permission is real only if middleware checks it |
+| UI text (`web/src/i18n/`)                                                                              | developer, code + deploy                                                     |
+| Which roles exist, their names and grants                                                              | `roles.manage`, on `/roles`. The baseline role is fixed                      |
+| The registers, their order and both names                                                              | `members.manage`, on `/registers`                                            |
+| Members: identity, register, roles, password                                                           | `members.manage`                                                             |
+| One's own password                                                                                     | any account holder                                                           |
+| Events                                                                                                 | `events.manage`                                                              |
+| One's own answer to an event                                                                           | `attendance.respond`                                                         |
+| Somebody else's answer                                                                                 | `attendance.record_for_others`                                               |
+| Photos: the library on `/media`, and each photo slot on the page that shows it                         | `images.manage`                                                              |
+| The public pages' blocks, the band's name, contacts and links, edited in place with "Modifier la page" | `content.manage` (ADR 0038)                                                  |
 
 So no permission enters the enum before middleware checks it.
 
@@ -411,7 +415,7 @@ themselves, or touch the baseline role: there is no shell to repair a lockout.
   explains the coverage). A screen writes with the `ETag` of the read it opened
   with, never a fresher one.
 - **Expect `{data, meta}` from every list endpoint**; `App\Http\Middleware\
-  PaginatesCollections` adds it, so write nothing. Read rows through `rowsOf()`
+PaginatesCollections` adds it, so write nothing. Read rows through `rowsOf()`
   in `web/src/api/collection.ts`, and envelope mocked lists with `collection()`
   in `web/src/mocks/handlers.ts`.
 

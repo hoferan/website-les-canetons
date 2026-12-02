@@ -56,6 +56,11 @@ baseline `member` role (`events.view`, `account.manage`), marked by
 deleted (enforced by #193). The seeded `demo.both`, who plays and manages, is
 still the case that breaks if anyone brings an either/or back.
 
+_Amended by [ADR-0051](0051-every-member-answers-a-switch-decides-who-is-expected.md):
+the baseline role grants `attendance.respond`, so every member may answer, and
+`musician` is retired. Who is put on the chase list and into the counts is
+`members.takes_part`, a switch per person, and no longer a permission._
+
 Adding a permission before its middleware exists is forbidden. `system.manage` waits
 for the editor.
 
@@ -79,7 +84,8 @@ for the editor.
 - Bad, because a register without `musician` is now a real state, and a player
   added without the role is silently never asked to answer. The roster form
   pre-ticks the role when a register is chosen and warns when one is set without
-  it (#192).
+  it (#192). _Superseded by ADR 0051: no role decides who is asked, so the
+  pre-tick and the warning are gone._
 
 Registers and roles are reference data seeded by migrations, since there is no shell to
 run a seeder. Registers and roles have an immutable `key`, and the SPA translates the

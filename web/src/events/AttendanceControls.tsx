@@ -80,9 +80,11 @@ function patchMyAttendance(
  *     could erase a `oui` and re-answer `non` with no reason. A change is not
  *     undoable; see where the toast is raised.
  *
- * It renders nothing without `attendance.respond`. An organiser who plays
- * nothing gets `403 not_answerable` from the API, and buttons that always
- * refuse look like a broken site. The register does not decide it.
+ * It renders nothing without `attendance.respond`, which every account holds
+ * through the baseline role (ADR 0051), so only a hand-edited account sees
+ * none: buttons that always refuse look like a broken site. A member who
+ * takes no part still gets them, since they may answer. The register decides
+ * neither.
  */
 export function AttendanceControls({
   event,

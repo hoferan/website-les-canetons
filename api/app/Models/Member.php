@@ -28,6 +28,7 @@ use Illuminate\Support\Collection;
  * @property Carbon|null $last_login_at
  * @property bool $must_change_password
  * @property bool $public_visible
+ * @property bool $takes_part
  */
 class Member extends Authenticatable
 {
@@ -44,6 +45,7 @@ class Member extends Authenticatable
         'committee_function_id',
         'instructor_of_section_id',
         'public_visible',
+        'takes_part',
     ];
 
     protected $hidden = ['password'];
@@ -54,6 +56,7 @@ class Member extends Authenticatable
             'password' => 'hashed',
             'must_change_password' => 'boolean',
             'public_visible' => 'boolean',
+            'takes_part' => 'boolean',
             'last_login_at' => 'datetime',
         ];
     }

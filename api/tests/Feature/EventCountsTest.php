@@ -35,11 +35,15 @@ class EventCountsTest extends TestCase
         $this->event = Event::factory()->create();
     }
 
-    /** Somebody who may read the chase list and nothing else. */
+    /**
+     * Somebody who may read the chase list and nothing else, and who takes
+     * no part in events, so the counts below are only the players'.
+     */
     private function answerViewer(): Member
     {
         return Member::factory()
             ->withRole(Role::factory()->granting(Permission::AttendanceViewAll)->create())
+            ->notTakingPart()
             ->create();
     }
 
@@ -48,7 +52,7 @@ class EventCountsTest extends TestCase
         // The leak test: dropping the ternary in EventResource must turn it red.
         Attendance::factory()->create(['event_id' => $this->event->id]);
 
-        $response = $this->actingAsMember(Member::factory()->inSection('Cloches')->musician()->create())
+        $response = $this->actingAsMember(Member::factory()->inSection('Cloches')->create())
             ->getJson('/api/v1/events')
             ->assertOk();
 
@@ -59,14 +63,14 @@ class EventCountsTest extends TestCase
     public function test_attendance_view_all_sees_the_fraction(): void
     {
         Attendance::factory()->create(['event_id' => $this->event->id]);
-        Member::factory()->inSection('Trompettes')->musician()->create();
+        Member::factory()->inSection('Trompettes')->create();
 
         $response = $this->actingAsMember($this->answerViewer())
             ->getJson('/api/v1/events')
             ->assertOk();
 
-        // One answer; two holders of attendance.respond (the answering player
-        // and the one just created). The viewer is not a musician, so not counted.
+        // One answer; two members expected (the answering player and the one
+        // just created). The viewer takes no part, so is not counted.
         $this->assertSame(1, $response->json('data.0.answeredCount'));
         $this->assertSame(2, $response->json('data.0.answerableCount'));
     }
@@ -74,13 +78,14 @@ class EventCountsTest extends TestCase
     public function test_an_answer_from_somebody_who_lost_attendance_respond_is_not_counted(): void
     {
         // Otherwise the fraction reads 1/0 and disagrees with the chase list it
-        // links to, which lists holders of the permission only.
-        $departed = Member::factory()->inSection('Cloches')->musician()->create();
+        // links to, which lists holders of the permission only. Every account
+        // holds it through the baseline, so only a hand edit takes it away.
+        $departed = Member::factory()->inSection('Cloches')->create();
         Attendance::factory()->create([
             'event_id' => $this->event->id,
             'member_id' => $departed->id,
         ]);
-        $departed->roles()->detach(Role::where('key', 'musician')->sole()->id);
+        $departed->roles()->detach(Role::baseline()->id);
 
         $response = $this->actingAsMember($this->answerViewer())
             ->getJson('/api/v1/events')
@@ -92,18 +97,13 @@ class EventCountsTest extends TestCase
 
     public function test_the_register_does_not_decide_who_is_counted(): void
     {
-        // A musician with no register counts, and a register with no musician
-        // does not. Two of the first and one of the second, all answered, so
-        // counting by register would read 1/1 where the right answer is 2/2.
-        // With one of each, both rules read 1/1 and this test could not fail.
-        $answered = [
-            Member::factory()->musician()->create(),
-            Member::factory()->musician()->create(),
-            Member::factory()->inSection('Cloches')->create(),
-        ];
-        foreach ($answered as $member) {
+        // Two members with no register take part and answered; one in a
+        // register is switched off and did not. Counting by register would
+        // read 2/1, the right answer is 2/2.
+        foreach ([Member::factory()->create(), Member::factory()->create()] as $member) {
             Attendance::factory()->create(['event_id' => $this->event->id, 'member_id' => $member->id]);
         }
+        Member::factory()->inSection('Cloches')->notTakingPart()->create();
 
         $response = $this->actingAsMember($this->answerViewer())
             ->getJson('/api/v1/events')
@@ -111,6 +111,40 @@ class EventCountsTest extends TestCase
 
         $this->assertSame(2, $response->json('data.0.answeredCount'));
         $this->assertSame(2, $response->json('data.0.answerableCount'));
+    }
+
+    public function test_a_member_switched_off_is_not_counted_as_missing(): void
+    {
+        Member::factory()->inSection('Cloches')->create();
+        Member::factory()->inSection('Cloches')->notTakingPart()->create();
+
+        $response = $this->actingAsMember($this->answerViewer())
+            ->getJson('/api/v1/events')
+            ->assertOk();
+
+        $this->assertSame(0, $response->json('data.0.answeredCount'));
+        $this->assertSame(1, $response->json('data.0.answerableCount'));
+    }
+
+    public function test_an_answer_from_a_member_switched_off_counts_on_both_sides(): void
+    {
+        // On the event's chase list with their answer, so on both sides of
+        // the fraction, and only for the event they answered. Counted in the
+        // numerator alone it would read 2/1.
+        Member::factory()->inSection('Cloches')->create();
+        $onBreak = Member::factory()->inSection('Cloches')->notTakingPart()->create();
+        Attendance::factory()->create(['event_id' => $this->event->id, 'member_id' => $onBreak->id]);
+        $other = Event::factory()->create(['starts_at' => $this->event->starts_at->copy()->addDay()]);
+
+        $rows = collect($this->actingAsMember($this->answerViewer())
+            ->getJson('/api/v1/events')
+            ->assertOk()
+            ->json('data'))->keyBy('id');
+
+        $this->assertSame(1, $rows[$this->event->id]['answeredCount']);
+        $this->assertSame(2, $rows[$this->event->id]['answerableCount']);
+        $this->assertSame(0, $rows[$other->id]['answeredCount']);
+        $this->assertSame(1, $rows[$other->id]['answerableCount']);
     }
 
     public function test_listing_the_planning_for_the_committee_costs_a_fixed_number_of_queries(): void
@@ -194,7 +228,7 @@ class EventCountsTest extends TestCase
         // A client reading a single event should not have to fetch a list to
         // learn the denominator.
         Attendance::factory()->create(['event_id' => $this->event->id]);
-        Member::factory()->inSection('Trompettes')->musician()->create();
+        Member::factory()->inSection('Trompettes')->create();
 
         $response = $this->actingAsMember($this->answerViewer())
             ->getJson("/api/v1/events/{$this->event->id}")

@@ -42,6 +42,11 @@ flag, no season and no soft delete: a member who leaves is deleted, and their
 attendance goes with them. Public pages list only members with `public_visible`, which
 defaults to false.
 
+_Amended by [ADR-0051](0051-every-member-answers-a-switch-decides-who-is-expected.md):
+`takes_part` says whether events expect an answer from a member. It is not an `active`
+flag. A member switched off keeps their login, their roles and their place on the
+roster, and may still answer._
+
 Nothing was carried over from the old site. The legacy tables are dropped
 (`2026_09_05_000001_drop_legacy_domain_tables`), the roster of about 45 is entered by
 hand, and everyone gets a fresh personal password from the committee

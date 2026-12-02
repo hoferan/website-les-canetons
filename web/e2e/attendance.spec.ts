@@ -4,7 +4,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
  * A member answering for events from the planning, in a real browser.
  *
  * Against the MOCKED backend on its own port; see playwright.config.ts. As
- * demo.player, who holds `attendance.respond` and nothing else. In the seed
+ * demo.player, who answers events and organises nothing. In the seed
  * that member has one answer, a settled "oui" to the next rehearsal, and none
  * to the "Weekend musical" or the "Vendanges Cheyres", which is why those two
  * are the events these tests answer: both titles are unique on the planning,

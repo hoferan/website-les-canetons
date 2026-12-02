@@ -135,8 +135,8 @@ class MemberController extends Controller
      *
      * Requires `members.manage`. Creating a person creates their account:
      * every member has one. Send `firstName`, `lastName`, `username` and
-     * `publicVisible`, and optionally `sectionId`, `committeeFunctionId` and
-     * `instructorOfSectionId`.
+     * `publicVisible`, and optionally `sectionId`, `committeeFunctionId`,
+     * `instructorOfSectionId` and `takesPart`, which is on unless sent off.
      *
      * Answers `201` with `member` and `generatedPassword`, a readable password
      * the server minted for the new account. It is shown in this response and
@@ -187,6 +187,7 @@ class MemberController extends Controller
                 'committee_function_id' => $data['committeeFunctionId'] ?? null,
                 'instructor_of_section_id' => $data['instructorOfSectionId'] ?? null,
                 'public_visible' => $data['publicVisible'],
+                'takes_part' => $data['takesPart'] ?? true,
             ]);
 
             $member->roles()->attach(Role::baseline()->id);
@@ -236,6 +237,7 @@ class MemberController extends Controller
             'committeeFunctionId' => 'committee_function_id',
             'instructorOfSectionId' => 'instructor_of_section_id',
             'publicVisible' => 'public_visible',
+            'takesPart' => 'takes_part',
         ];
 
         foreach ($columns as $field => $column) {

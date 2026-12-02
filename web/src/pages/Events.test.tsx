@@ -787,20 +787,21 @@ test("the server's own refusal lands under the field it is about", async () => {
   expect(await within(dialog).findByText(/Raison est obligatoire/)).toBeInTheDocument();
 });
 
-test("a register without attendance.respond is asked nothing", async () => {
-  // `myAttendance` is null on every event for somebody who does not answer,
-  // so a naive split would file everything under "À répondre" with no way to
-  // answer (the API refuses with 403 not_answerable). Rita plays in Cloches,
-  // so a screen deciding from the register would ask her.
+test("a member who takes no part may answer, and owes nothing", async () => {
+  // `myAttendance` is null on every event for somebody who has not answered,
+  // so a naive split would file everything under "À répondre" for a member
+  // on a break or an account that only administers (ADR 0051). Rita plays in
+  // Cloches, so a screen deciding from the register would ask her. She may
+  // still answer on any card.
   await renderPlanning("demo.registeronly");
 
   expect(screen.queryByRole("region", { name: "À répondre" })).toBeNull();
-  expect(screen.queryAllByTestId("attendance-controls")).toHaveLength(0);
+  expect(screen.getAllByTestId("attendance-controls").length).toBeGreaterThan(0);
 });
 
-test("attendance.respond without a register is asked to answer", async () => {
-  // The other half of the same rule: Ulysse holds musician and plays in no
-  // register, and the permission alone is what puts the planning to him.
+test("a member who takes part without a register is asked to answer", async () => {
+  // The other half of the same rule: Ulysse takes part and plays in no
+  // register, and the switch alone is what puts the planning to him.
   await renderPlanning("demo.unplaced");
 
   expect(screen.getByRole("region", { name: "À répondre" })).toBeInTheDocument();

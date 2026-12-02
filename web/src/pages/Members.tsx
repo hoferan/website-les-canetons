@@ -167,13 +167,6 @@ export function Members() {
     const role = roleList.find((candidate) => candidate.id === id);
     return role === undefined ? "" : roleName(role);
   };
-  // From what the roles grant, never from a role's key: renaming the role
-  // that answers must not silence the warning below.
-  const answersEvents = (member: MemberResource) =>
-    member.roleIds.some((id) =>
-      roleList.find((role) => role.id === id)?.permissions.includes("attendance.respond"),
-    );
-
   // No params: the key is a prefix of every filtered roster's as well, so a
   // write refreshes whichever search is on screen and the count beside it.
   const refresh = () => queryClient.invalidateQueries({ queryKey: getMemberIndexQueryKey() });
@@ -265,6 +258,7 @@ export function Members() {
       committeeFunctionId: draft.committeeFunctionId,
       instructorOfSectionId: draft.instructorOfSectionId,
       publicVisible: draft.publicVisible,
+      takesPart: draft.takesPart,
     };
 
     try {
@@ -486,20 +480,16 @@ export function Members() {
             <p className="text-sm">
               {t("members.rolesLabel", { value: rolesOf(member, labelForRole) })}
             </p>
-            {/* A register without a role that answers is almost always a
-                role somebody forgot to tick: a register grants nothing
-                (#189), so this person is never asked about an event. The same
-                attention badge as the login state below. Waits for the roles,
-                or every card would flash it. */}
-            {member.sectionId !== null && roleList.length > 0 && !answersEvents(member) ? (
+            {/* Switched off: on a break, or an account that only administers
+                the site, so no chase list names them (ADR 0051). The neutral
+                tone, because somebody chose this and there is nothing to fix. */}
+            {member.takesPart ? null : (
               // A flex child, not `inline-block`: that class also sets the
               // width to the `block` spacing token, 32px (docs/traps.md).
               <div className="mt-tight flex">
-                <Badge tone="attention" size="sm" aria-label={t("members.notAnsweringName")}>
-                  {t("members.notAnswering")}
-                </Badge>
+                <Badge size="sm">{t("members.notTakingPart")}</Badge>
               </div>
-            ) : null}
+            )}
             {/* No `Label : value` prefix: a pill is not a field with a value,
                 and "Dernière connexion le …" carries its own label. */}
             <LoginState member={member} />

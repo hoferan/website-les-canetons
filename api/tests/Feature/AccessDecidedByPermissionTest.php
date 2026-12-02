@@ -52,7 +52,7 @@ class AccessDecidedByPermissionTest extends TestCase
      * key too, but it is also an audit subject and an ETag facet, so it is
      * caught by the comparison patterns below instead of by its spelling.
      */
-    private const ROLE_KEYS = ['direction', 'committee', 'musician'];
+    private const ROLE_KEYS = ['direction', 'committee'];
 
     /**
      * Ways of comparing against a role's key, or of finding a role by it.

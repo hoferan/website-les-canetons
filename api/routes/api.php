@@ -368,9 +368,9 @@ Route::middleware(['auth:sanctum', 'no-store'])->group(function () {
         ->where('key', ContentBlock::KEY)
         ->middleware('permission:content.manage');
 
-    // Answering for yourself: `attendance.respond`, held through `musician`
-    // beside any other role (ADR 0014); the register grants nothing. Holding
-    // it also puts somebody on the chase list and into the planning's counts.
+    // Answering for yourself: `attendance.respond`, which every account holds
+    // through the baseline role (ADR 0051). Who is expected to answer is
+    // `members.takes_part`, read by the chase list and the planning's counts.
     //
     // PUT is an idempotent upsert. DELETE is undo and expires after five
     // minutes, so withdrawing a yes still costs a reason (ADR 0018).

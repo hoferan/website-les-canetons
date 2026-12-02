@@ -173,6 +173,8 @@ class AuthController extends Controller
             'firstName' => $member->first_name,
             'lastName' => $member->last_name,
             'mustChangePassword' => $member->must_change_password,
+            /** Whether events expect an answer from them. When false they may still answer, but no event is owed. */
+            'takesPart' => $member->takes_part,
             'permissions' => $member->permissions()->map(fn ($p) => $p->value)->all(),
             /** The register they play in, or null if they do not play. */
             'sectionName' => $member->section?->name,

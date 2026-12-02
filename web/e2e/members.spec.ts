@@ -368,15 +368,9 @@ test("selecting a menu item on a touch phone does not also hit what is under it"
   });
   const page = await ctx.newPage();
 
-  // demo.both, NOT demo.direction. `AttendanceControls` returns `null` for
-  // anybody without `attendance.respond` — see its own docblock — and
-  // demo.direction is exactly that member: "organises, does not play"
-  // (CLAUDE.md). Under that account the region under the menu never carries
-  // an attendance control at all, so no assertion about one can mean
-  // anything. demo.both is the one seeded account that both manages events
-  // (so its cards carry the overflow menu) and answers for itself (so its
-  // own card also carries the "Oui, je viens" / "Non" pair the stray tap
-  // could hit).
+  // demo.both, a seeded account that both manages events (so its cards carry
+  // the overflow menu) and answers them (so its own card carries the "Oui, je
+  // viens" / "Non" pair the stray tap could hit).
   await logIn(page, "demo.both");
 
   // demo.both carries `mustChangePassword: true` in the mocked backend — the
