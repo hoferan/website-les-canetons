@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Button, Checkbox, FormActions, Select } from "@ds";
+import { Button, Checkbox, FormActions, Select, Switch } from "@ds";
 
 import type {
   CommitteeFunctionResource,
@@ -21,27 +21,9 @@ export type MemberDraft = {
   committeeFunctionId: number | null;
   instructorOfSectionId: number | null;
   publicVisible: boolean;
+  takesPart: boolean;
   roleIds: number[];
 };
-
-/**
- * The role list with a role granting attendance.respond added, unless one in
- * it already does.
- *
- * Found by what the role grants, never by its key (ADR 0014), because roles
- * are editable data and the one that answers events can be renamed. When
- * several grant it, the first in the API's order is ticked.
- */
-function withAnsweringRole(roleIds: number[], roles: RoleResource[]): number[] {
-  const answering = roles.filter((role) => role.permissions.includes("attendance.respond"));
-
-  if (answering.some((role) => roleIds.includes(role.id))) {
-    return roleIds;
-  }
-
-  const first = answering[0];
-  return first ? [...roleIds, first.id] : roleIds;
-}
 
 /** An existing person as an editable draft, or an empty one for a new person. */
 export function draftFrom(member: MemberResource | null): MemberDraft {
@@ -53,6 +35,9 @@ export function draftFrom(member: MemberResource | null): MemberDraft {
     committeeFunctionId: member?.committeeFunctionId ?? null,
     instructorOfSectionId: member?.instructorOfSectionId ?? null,
     publicVisible: member?.publicVisible ?? false,
+    // On for a new person: almost everybody added to the roster plays,
+    // makes masks or teaches, and is asked about every event.
+    takesPart: member?.takesPart ?? true,
     roleIds: member?.roleIds ?? [],
   };
 }
@@ -84,6 +69,10 @@ export function draftFrom(member: MemberResource | null): MemberDraft {
  * reason FormField's comment gives: the value is a boolean and the label
  * follows the control. It carries min-h-touch itself, being neither a Button
  * nor an Input.
+ *
+ * `takesPart` is a switch, the control this app uses for a setting that is on
+ * or off. It alone decides who is asked about events; the register and the
+ * roles play no part in that (ADR 0051).
  */
 export function MemberForm({
   member,
@@ -171,26 +160,13 @@ export function MemberForm({
         <Select
           id="sectionId"
           value={draft.sectionId ?? ""}
-          onChange={(event) => {
-            const sectionId = event.target.value === "" ? null : Number(event.target.value);
-            // Choosing a register pre-ticks a role that answers events,
-            // because somebody given one almost always plays. The register
-            // grants nothing; the tick is what the save turns into a grant,
-            // and it can be unticked first. Not on the create form, whose
-            // roles are inert until the person exists.
-            setDraft((current) => ({
-              ...current,
-              sectionId,
-              roleIds:
-                creating || sectionId === null
-                  ? current.roleIds
-                  : withAnsweringRole(current.roleIds, roles),
-            }));
-          }}
+          onChange={(event) =>
+            set("sectionId", event.target.value === "" ? null : Number(event.target.value))
+          }
         >
-          {/* Empty is a real answer: somebody who organises and does not play
-              belongs to no register. Whether they answer for events is their
-              roles' business, not this field's. */}
+          {/* Empty is a real answer: somebody who organises or makes masks
+              and does not play belongs to no register. Whether they are asked
+              about events is the switch below, not this field. */}
           <option value="">{t("members.noSection")}</option>
           {sections.map((section) => (
             <option key={section.id} value={section.id}>
@@ -259,6 +235,23 @@ export function MemberForm({
         />
         {t("memberForm.publicVisible")}
       </label>
+
+      {/* Laid out like a role below: the hint sits under the label, describes
+          the switch and is not part of its name. */}
+      <div className="flex min-h-touch items-start gap-2 py-1">
+        <Switch
+          id="takesPart"
+          aria-describedby="takesPart-hint"
+          checked={draft.takesPart}
+          onCheckedChange={(checked) => set("takesPart", checked)}
+        />
+        <div>
+          <label htmlFor="takesPart">{t("memberForm.takesPart")}</label>
+          <span id="takesPart-hint" className="block text-sm text-ink-muted">
+            {t("memberForm.takesPartHint")}
+          </span>
+        </div>
+      </div>
 
       <fieldset className="flex flex-col gap-1">
         <legend>{t("memberForm.rolesLegend")}</legend>

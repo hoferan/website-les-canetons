@@ -52,6 +52,8 @@ class MemberResource extends JsonResource
             'committeeFunctionId' => $this->committee_function_id,
             'instructorOfSectionId' => $this->instructor_of_section_id,
             'publicVisible' => $this->public_visible,
+            /** Whether events expect an answer from them. Off for a member on a break or an account that only administers the site: they may still answer, but no attendance list names them until they do. */
+            'takesPart' => $this->takes_part,
 
             /** The roles they hold. Call GET /api/v1/roles to learn what each one grants. */
             'roleIds' => $this->roleIds(),

@@ -13,13 +13,14 @@ use Illuminate\Database\Seeder;
  * and never a real password.
  *
  * Personas, by the roles they hold (every one also holds the baseline `member`
- * role, and every one with a register also holds `musician`):
+ * role, which lets them answer events):
  *
- * - demo.direction: `direction`. Organises, does not play (no register).
- * - demo.player: `musician`. Plays, organises nothing.
- * - demo.both: `musician` and `direction`. Plays and organises.
- * - demo.committee: `musician` and `committee`. Plays, and sees the guest list.
- * - demo.young: `musician`. Plays; a parent uses the login.
+ * - demo.direction: `direction`. Organises, does not play (no register), and
+ *   takes no part in events, so no chase list names them.
+ * - demo.player: nothing more. Plays, organises nothing.
+ * - demo.both: `direction`. Plays and organises.
+ * - demo.committee: `committee`. Plays, and sees the guest list.
+ * - demo.young: nothing more. Plays; a parent uses the login.
  *
  * Idempotent, because the dev container runs migrations (and may run this) on
  * every start.
@@ -51,8 +52,10 @@ class DevSeeder extends Seeder
         $direction = Role::where('key', 'direction')->sole();
         $committee = Role::where('key', 'committee')->sole();
 
-        // Organises, does not play: no register, so never in an attendance list.
-        $this->member('demo.direction', 'Dominique', 'Direction', null)
+        // Organises, does not play: an account that administers the site, so
+        // switched off and never in an attendance list (ADR 0051). The empty
+        // register is not what keeps them off it.
+        $this->member('demo.direction', 'Dominique', 'Direction', null, ['takes_part' => false])
             ->roles()->syncWithoutDetaching([$direction->id]);
 
         // Plays, organises nothing.
@@ -117,12 +120,9 @@ class DevSeeder extends Seeder
             ],
         );
 
-        // Every account holds the baseline. A persona with a register also
-        // gets `musician` here, since the register grants nothing.
-        $member->roles()->syncWithoutDetaching(array_filter([
-            Role::baseline()->id,
-            $sectionId !== null ? Role::where('key', 'musician')->value('id') : null,
-        ]));
+        // Every account holds the baseline, which is also what lets them
+        // answer events. The register grants nothing.
+        $member->roles()->syncWithoutDetaching([Role::baseline()->id]);
 
         return $member;
     }

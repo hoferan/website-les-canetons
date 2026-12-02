@@ -423,6 +423,10 @@
                                         "mustChangePassword": {
                                             "type": "boolean"
                                         },
+                                        "takesPart": {
+                                            "type": "boolean",
+                                            "description": "Whether events expect an answer from them. When false they may still answer, but no event is owed."
+                                        },
                                         "permissions": {
                                             "type": "array",
                                             "items": {
@@ -486,6 +490,7 @@
                                         "firstName",
                                         "lastName",
                                         "mustChangePassword",
+                                        "takesPart",
                                         "permissions",
                                         "sectionName",
                                         "sectionNameDe",
@@ -1674,7 +1679,7 @@
             },
             "get": {
                 "operationId": "attendance.index",
-                "description": "Requires `attendance.view_all`. Returns every member who is answerable\nfor the event, ordered by name, whether or not they have replied: an\nentry's `attendance` is `null` for somebody who has not, which is what\nthis list is read for.\n\nAnswerable means holding `attendance.respond`, whatever the member's\nregister. A member without it, such as somebody who only organises,\nnever appears here.\n\nEach entry carries the member's name and register alongside their\nanswer, and an answer says whether the direction entered it rather than\nthe member giving it themselves.",
+                "description": "Requires `attendance.view_all`. Returns every member expected to\nanswer, ordered by name, whether or not they have replied: an entry's\n`attendance` is `null` for somebody who has not, which is what this\nlist is read for.\n\nExpected means `takesPart` is on, whatever the member's register. A\nmember with it off, on a break or only administering the site, is\nlisted only once they have answered, and their answer counts like\nanybody else's.\n\nEach entry carries the member's name and register alongside their\nanswer, and an answer says whether the direction entered it rather than\nthe member giving it themselves.",
                 "summary": "List who is coming to an event",
                 "tags": [
                     "Attendance"
@@ -5534,7 +5539,7 @@
             },
             "post": {
                 "operationId": "member.store",
-                "description": "Requires `members.manage`. Creating a person creates their account:\nevery member has one. Send `firstName`, `lastName`, `username` and\n`publicVisible`, and optionally `sectionId`, `committeeFunctionId` and\n`instructorOfSectionId`.\n\nAnswers `201` with `member` and `generatedPassword`, a readable password\nthe server minted for the new account. It is shown in this response and\nnowhere else: it is hashed on the way into the database, is never\nwritten to the audit log, and no later call returns it. An administrator\nwho loses it issues a new one at\n`POST /api/v1/members/{member}/password`. The new member is required to\nchange it before doing anything else.\n\nOnly the baseline role is granted: every account holds it. Any other role\nis `PUT /api/v1/members/{member}/roles`. No password may be chosen here.\n\nA missing required field answers `400 validation_failed` naming the\nfield with `required`. A username already in use answers the same with\n`already_taken`; one containing anything but lower-case letters, digits,\ndot, hyphen or underscore answers `invalid_format`.",
+                "description": "Requires `members.manage`. Creating a person creates their account:\nevery member has one. Send `firstName`, `lastName`, `username` and\n`publicVisible`, and optionally `sectionId`, `committeeFunctionId`,\n`instructorOfSectionId` and `takesPart`, which is on unless sent off.\n\nAnswers `201` with `member` and `generatedPassword`, a readable password\nthe server minted for the new account. It is shown in this response and\nnowhere else: it is hashed on the way into the database, is never\nwritten to the audit log, and no later call returns it. An administrator\nwho loses it issues a new one at\n`POST /api/v1/members/{member}/password`. The new member is required to\nchange it before doing anything else.\n\nOnly the baseline role is granted: every account holds it. Any other role\nis `PUT /api/v1/members/{member}/roles`. No password may be chosen here.\n\nA missing required field answers `400 validation_failed` naming the\nfield with `required`. A username already in use answers the same with\n`already_taken`; one containing anything but lower-case letters, digits,\ndot, hyphen or underscore answers `invalid_format`.",
                 "summary": "Add a member to the roster",
                 "tags": [
                     "Members"
@@ -9115,7 +9120,7 @@
                             "string",
                             "null"
                         ],
-                        "description": "The register they play in, or null for a member who answers without one. For grouping only: holding `attendance.respond` is what puts somebody on this list."
+                        "description": "The register they play in, or null for a member who answers without one. For grouping only: `takesPart` on the member, or an answer, is what puts somebody on this list."
                     },
                     "sectionNameDe": {
                         "type": [
@@ -9625,14 +9630,14 @@
                             "integer",
                             "null"
                         ],
-                        "description": "How many answerable members have replied, or null when the\ncaller may not see answers."
+                        "description": "How many people on the event's attendance list have replied,\nor null when the caller may not see answers."
                     },
                     "answerableCount": {
                         "type": [
                             "integer",
                             "null"
                         ],
-                        "description": "How many members are answerable at all: the denominator of the\nfraction. Null when the caller may not see answers."
+                        "description": "How many people are on the event's attendance list: every\nmember expected to answer, plus anybody not expected who\nanswered anyway. The denominator of the fraction, so never\nbelow `answeredCount`. Null when the caller may not see answers."
                     },
                     "guestCount": {
                         "type": [
@@ -10278,6 +10283,10 @@
                     "publicVisible": {
                         "type": "boolean"
                     },
+                    "takesPart": {
+                        "type": "boolean",
+                        "description": "Whether events expect an answer from them. Off for a member on a break or an account that only administers the site: they may still answer, but no attendance list names them until they do."
+                    },
                     "roleIds": {
                         "type": "array",
                         "description": "The roles they hold. Call GET /api/v1/roles to learn what each one grants.",
@@ -10298,6 +10307,7 @@
                     "committeeFunctionId",
                     "instructorOfSectionId",
                     "publicVisible",
+                    "takesPart",
                     "roleIds"
                 ],
                 "title": "MemberResource"
@@ -11701,7 +11711,7 @@
             },
             "StoreMemberRequest": {
                 "type": "object",
-                "description": "A new person on the roster, which is also a new account: every member has a\nlogin.\n\n`username` is therefore required, must be unique, and may hold only lower\ncase letters, digits, dot, hyphen and underscore, because it gets dictated\nover the phone.\n\nThere is no `password` field. The API generates one and returns it in the\nresponse exactly once, for an administrator to pass on; it is never\nretrievable afterwards.\n\nThere is no `roleIds` field either. A new member starts with only the\nbaseline role, which every account holds; any other role is a separate call\nto `PUT /api/v1/members/{member}/roles`.\n\n`sectionId` is the register the member plays in. A member with no register\nis not answerable for events and never appears in an attendance list, which\nis how somebody who organises but does not play is recorded.",
+                "description": "A new person on the roster, which is also a new account: every member has a\nlogin.\n\n`username` is therefore required, must be unique, and may hold only lower\ncase letters, digits, dot, hyphen and underscore, because it gets dictated\nover the phone.\n\nThere is no `password` field. The API generates one and returns it in the\nresponse exactly once, for an administrator to pass on; it is never\nretrievable afterwards.\n\nThere is no `roleIds` field either. A new member starts with only the\nbaseline role, which every account holds; any other role is a separate call\nto `PUT /api/v1/members/{member}/roles`.\n\n`sectionId` is the register the member plays in, and grants nothing.\nWhether events expect an answer from the member is `takesPart`, on unless\nsent off, which is how an account that only administers the site is\nrecorded (ADR 0051).",
                 "properties": {
                     "firstName": {
                         "type": "string",
@@ -11722,7 +11732,7 @@
                             "integer",
                             "null"
                         ],
-                        "description": "The register the member plays in, from `GET /api/v1/sections`. Null for somebody who organises but does not play; they are then never listed for attendance."
+                        "description": "The register the member plays in, from `GET /api/v1/sections`. Null for somebody who does not play. Display only: it decides nothing about attendance."
                     },
                     "committeeFunctionId": {
                         "type": [
@@ -11741,6 +11751,10 @@
                     "publicVisible": {
                         "type": "boolean",
                         "description": "Whether the member's name may appear on the public site. Required rather than defaulted, because many members are minors and this is decided per person."
+                    },
+                    "takesPart": {
+                        "type": "boolean",
+                        "description": "Whether events expect an answer from the member. Defaults to true. Send false for an account that only administers the site, or a member on a break."
                     }
                 },
                 "required": [
@@ -12087,7 +12101,7 @@
                             "integer",
                             "null"
                         ],
-                        "description": "The register the member plays in, from `GET /api/v1/sections`. Send `null` to take them out of every register, which also takes them off attendance lists."
+                        "description": "The register the member plays in, from `GET /api/v1/sections`. Send `null` to take them out of every register. Display only: it decides nothing about attendance."
                     },
                     "committeeFunctionId": {
                         "type": [
@@ -12106,6 +12120,10 @@
                     "publicVisible": {
                         "type": "boolean",
                         "description": "Whether the member's name may appear on the public site."
+                    },
+                    "takesPart": {
+                        "type": "boolean",
+                        "description": "Whether events expect an answer from the member. False takes them off every attendance list until they answer themselves; they may still answer."
                     }
                 },
                 "title": "UpdateMemberRequest"

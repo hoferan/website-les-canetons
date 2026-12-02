@@ -32,16 +32,16 @@ class DevSeederTest extends TestCase
         }
     }
 
-    public function test_the_direction_member_can_manage_but_does_not_play(): void
+    public function test_the_direction_member_can_manage_but_takes_no_part(): void
     {
         $member = Member::where('username', 'demo.direction')->sole();
 
         $this->assertTrue($member->hasPermission(Permission::MembersManage));
         $this->assertTrue($member->hasPermission(Permission::EventsManage));
-        $this->assertFalse($member->hasPermission(Permission::AttendanceRespond));
+        $this->assertFalse($member->takes_part);
     }
 
-    public function test_the_player_holds_the_baseline_and_musician_permissions_and_nothing_organising(): void
+    public function test_the_player_holds_the_baseline_permissions_and_nothing_organising(): void
     {
         $member = Member::where('username', 'demo.player')->sole();
 
@@ -72,11 +72,13 @@ class DevSeederTest extends TestCase
             $this->assertTrue($has($u, Permission::AccountManage), "$u manages their own account");
         }
 
-        // Answers events: everyone with a register, and Dominique does not.
-        foreach (['demo.player', 'demo.both', 'demo.committee', 'demo.young'] as $u) {
-            $this->assertTrue($has($u, Permission::AttendanceRespond), "$u answers");
+        // Everybody may answer; everybody but Dominique is expected to. No
+        // role decides that, so no musician role is left to hold.
+        foreach (['demo.direction', 'demo.player', 'demo.both', 'demo.committee', 'demo.young'] as $u) {
+            $this->assertTrue($has($u, Permission::AttendanceRespond), "$u may answer");
+            $this->assertSame($u !== 'demo.direction', Member::where('username', $u)->sole()->takes_part, "$u expected");
         }
-        $this->assertFalse($has('demo.direction', Permission::AttendanceRespond));
+        $this->assertNull(Role::where('key', 'musician')->first());
     }
 
     public function test_the_young_member_has_logged_in_because_a_parent_uses_the_account(): void

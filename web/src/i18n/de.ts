@@ -29,11 +29,10 @@ export const de: typeof fr = {
     },
     member: {
       label: "Mitglied",
-      hint: "Sieht den Plan und verwaltet das eigene Passwort. Alle Konten haben diese Rolle.",
+      hint: "Sieht den Plan, antwortet auf Anlässe und verwaltet das eigene Passwort. Alle Konten haben diese Rolle.",
     },
     musician: {
       label: "Musiker·in",
-      hint: "Antwortet auf Anlässe und gehört zu den erwarteten Personen.",
     },
   },
 
@@ -269,6 +268,7 @@ export const de: typeof fr = {
     committeeFunctionId: "Funktion im Vorstand",
     instructorOfSectionId: "Registerleitung",
     publicVisible: "Öffentlich sichtbar",
+    takesPart: "Nimmt an Anlässen teil",
     roleIds: "Rollen",
     permissions: "Rechte",
     currentPassword: "Aktuelles Passwort",
@@ -742,8 +742,7 @@ export const de: typeof fr = {
     rolesLabel: "Rollen: {{value}}",
     noSection: "Kein Register",
     noRoles: "Keine Rolle",
-    notAnswering: "Antwortet nicht auf Anlässe",
-    notAnsweringName: "In einem Register, antwortet aber nicht auf Anlässe",
+    notTakingPart: "Nimmt nicht an Anlässen teil",
 
     searchLabel: "Mitglied suchen",
     sectionFilter: "Register",
@@ -794,6 +793,9 @@ export const de: typeof fr = {
     instructorOf: "Leiter des Registers",
     notInstructor: "Kein Leiter",
     publicVisible: "Auf der öffentlichen Website sichtbar",
+    takesPart: "Nimmt an Anlässen teil",
+    takesPartHint:
+      "Wird für jeden Anlass nachgefragt. Aus für eine Pause oder ein reines Verwaltungskonto.",
     rolesLegend: "Rollen",
     rolesAfterSave:
       "Rollen werden vergeben, nachdem die Person gespeichert wurde: Rechte zu erteilen ist eine eigene Aktion, die laufende Sitzungen beendet und eine Spur hinterlässt.",

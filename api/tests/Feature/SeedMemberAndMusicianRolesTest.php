@@ -8,6 +8,7 @@ use App\Support\EffectivePermissions;
 use App\Support\Permission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\BeforeEveryMemberAnswers;
 use Tests\TestCase;
 
 /**
@@ -18,6 +19,14 @@ use Tests\TestCase;
 class SeedMemberAndMusicianRolesTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // This migration ran before every member could answer, so it is
+        // tested against the database as it stood then.
+        BeforeEveryMemberAnswers::restore();
+    }
 
     public function test_member_grants_the_planning_and_the_account(): void
     {

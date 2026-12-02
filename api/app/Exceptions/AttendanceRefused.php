@@ -9,8 +9,8 @@ use RuntimeException;
  * The route middleware has already checked the caller's permission:
  *
  *   403 not_answerable          the member an on-behalf answer is for holds no
- *                               attendance.respond, so nothing is being asked
- *                               of them
+ *                               attendance.respond, so they cannot answer at
+ *                               all
  *   409 cannot_record_for_self  the on-behalf route refusing its own caller,
  *                               so the reason a withdrawn yes requires
  *                               cannot be evaded (ADR 0018)

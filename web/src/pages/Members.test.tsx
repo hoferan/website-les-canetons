@@ -1,13 +1,28 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
-import { expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import { type Locale } from "../i18n/locale";
 import { setMemberRoles, setMockUser } from "../mocks/handlers";
 import { server } from "../mocks/node";
 import { renderWithSession } from "../test/renderWithSession";
 import { Members } from "./Members";
+
+// Radix sizes the hidden form input behind the "Participe aux événements"
+// switch with ResizeObserver, which jsdom lacks. Stubbed here only, as in
+// Footer.test.tsx.
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+afterAll(() => vi.unstubAllGlobals());
 
 /** Renders the roster and waits for it to arrive. */
 async function renderRoster(locale: Locale = "fr") {
@@ -91,7 +106,7 @@ test("shows roles by their French label, never the key or the permissions", asyn
   expect(direction).toHaveTextContent("Rôles : Team Direction");
   expect(direction.textContent).not.toContain("members.manage");
 
-  expect(rowFor("Committee")).toHaveTextContent("Rôles : Comité, Membre, Musicien·ne");
+  expect(rowFor("Committee")).toHaveTextContent("Rôles : Comité, Membre");
 });
 
 test("creates a person and shows them in the list", async () => {
@@ -179,74 +194,79 @@ async function openEditFor(name: string): Promise<HTMLElement> {
   return form;
 }
 
-test("choosing a register pre-ticks the role that answers events", async () => {
-  // A register grants nothing (#189): answering is attendance.respond, which
-  // a role grants. Somebody given a register almost always plays, though, so
-  // the form ticks the role for them, and the save is what grants it.
-  await renderRoster();
-  const form = await openEditFor("Dominique Direction");
-
-  expect(within(form).getByLabelText("Musicien·ne")).not.toBeChecked();
-  await userEvent.selectOptions(within(form).getByLabelText("Pupitre"), "Cloches");
-  expect(within(form).getByLabelText("Musicien·ne")).toBeChecked();
-
-  await userEvent.click(within(form).getByRole("button", { name: "Enregistrer" }));
-  await expect.poll(() => rowFor("Direction").textContent).toContain("Musicien·ne");
-});
-
-test("the pre-ticked role can be unticked, and the card then says so", async () => {
-  await renderRoster();
-  const form = await openEditFor("Dominique Direction");
-
-  await userEvent.selectOptions(within(form).getByLabelText("Pupitre"), "Cloches");
-  await userEvent.click(within(form).getByLabelText("Musicien·ne"));
-  await userEvent.click(within(form).getByRole("button", { name: "Enregistrer" }));
-
-  // toHaveTextContent, not textContent: it folds the non-breaking space French
-  // puts before a colon.
-  await waitFor(() => expect(rowFor("Direction")).toHaveTextContent("Pupitre : Cloches"));
-  expect(rowFor("Direction")).not.toHaveTextContent("Musicien·ne");
-  expect(
-    within(rowFor("Direction")).getByLabelText(
-      "Dans un pupitre, mais ne répond pas aux événements",
-    ),
-  ).toHaveTextContent("Ne répond pas aux événements");
-});
-
-test("the create form pre-ticks nothing, because its roles are not saved", async () => {
-  // POST /members grants the baseline and ignores roleIds, so a ticked box
-  // here would promise a grant the save never makes.
+test("a new person takes part in events unless switched off", async () => {
+  // Almost everybody added plays, makes masks or teaches, so the switch starts
+  // on; an account that only administers is switched off before the save.
   await renderRoster();
   await userEvent.click(screen.getByRole("button", { name: "Ajouter une personne" }));
   const form = (await screen.findByRole("heading", { name: "Ajouter une personne" })).closest(
     "form",
   )!;
 
-  await userEvent.selectOptions(within(form).getByLabelText("Pupitre"), "Cloches");
-  expect(within(form).getByLabelText("Musicien·ne")).not.toBeChecked();
+  const takesPart = within(form).getByRole("switch", { name: "Participe aux événements" });
+  expect(takesPart).toBeChecked();
+  expect(takesPart).toHaveAccessibleDescription(
+    "Relancé·e pour chaque événement. Off pour une pause ou un compte d’administration.",
+  );
+
+  await userEvent.type(within(form).getByLabelText("Prénom"), "Ada");
+  await userEvent.type(within(form).getByLabelText("Nom"), "Admin");
+  await userEvent.type(within(form).getByLabelText("Identifiant"), "ada.admin");
+  await userEvent.click(takesPart);
+  await userEvent.click(within(form).getByRole("button", { name: "Enregistrer" }));
+
+  await cards().findByText("Admin");
+  expect(rowFor("Admin")).toHaveTextContent("Ne participe pas aux événements");
 });
 
-test("opening the form ticks nothing by itself", async () => {
-  // Only choosing a register pre-ticks the role. Somebody already in one
-  // without it may be that way on purpose, and opening the form to fix a
-  // typo in their name must not grant them anything.
-  setMemberRoles(2, [3]);
+test("switching somebody off puts the badge on their card, and back on removes it", async () => {
   await renderRoster();
-  const form = await openEditFor("Perrine Player");
+  expect(rowFor("Player")).not.toHaveTextContent("Ne participe pas aux événements");
 
-  expect(within(form).getByLabelText("Musicien·ne")).not.toBeChecked();
+  let form = await openEditFor("Perrine Player");
+  await userEvent.click(within(form).getByRole("switch", { name: "Participe aux événements" }));
+  await userEvent.click(within(form).getByRole("button", { name: "Enregistrer" }));
+  await waitFor(() =>
+    expect(rowFor("Player")).toHaveTextContent("Ne participe pas aux événements"),
+  );
+
+  form = await openEditFor("Perrine Player");
+  const takesPart = within(form).getByRole("switch", { name: "Participe aux événements" });
+  expect(takesPart).not.toBeChecked();
+  await userEvent.click(takesPart);
+  await userEvent.click(within(form).getByRole("button", { name: "Enregistrer" }));
+  await waitFor(() =>
+    expect(rowFor("Player")).not.toHaveTextContent("Ne participe pas aux événements"),
+  );
 });
 
-test("only a register without a role that answers events raises the warning", async () => {
-  // Perrine plays and answers; Dominique answers nothing and plays in no
-  // register. Neither is a mistake, so neither card carries the pill.
+test("only a member switched off carries the badge, whatever their register", async () => {
+  // Dominique only administers and is switched off. Nadia plays in a register
+  // and holds the baseline alone, which no longer says anything about
+  // answering: everybody may answer, and she is expected to.
   setMemberRoles(5, [3]);
   await renderRoster();
 
-  const warning = "Dans un pupitre, mais ne répond pas aux événements";
-  expect(within(rowFor("Sansconnexion")).getByLabelText(warning)).toBeInTheDocument();
-  expect(within(rowFor("Player")).queryByLabelText(warning)).toBeNull();
-  expect(within(rowFor("Direction")).queryByLabelText(warning)).toBeNull();
+  const badge = "Ne participe pas aux événements";
+  expect(rowFor("Direction")).toHaveTextContent(badge);
+  expect(rowFor("Sansconnexion")).not.toHaveTextContent(badge);
+  expect(rowFor("Player")).not.toHaveTextContent(badge);
+});
+
+test("choosing a register ticks no role", async () => {
+  // A register grants nothing, and answering no longer needs a role of its
+  // own (ADR 0051), so choosing one leaves the roles exactly as they were.
+  await renderRoster();
+  const form = await openEditFor("Dominique Direction");
+  const ticked = () =>
+    within(form)
+      .getAllByRole("checkbox")
+      .filter((box) => (box as HTMLInputElement).checked).length;
+  const before = ticked();
+
+  await userEvent.selectOptions(within(form).getByLabelText("Pupitre"), "Cloches");
+
+  expect(ticked()).toBe(before);
 });
 
 test("the baseline role stays ticked and cannot be unticked", async () => {
@@ -261,7 +281,7 @@ test("the baseline role stays ticked and cannot be unticked", async () => {
   const baseline = screen.getByLabelText("Membre");
   expect(baseline).toBeChecked();
   expect(baseline).toBeDisabled();
-  expect(screen.getByLabelText("Musicien·ne")).toBeEnabled();
+  expect(screen.getByLabelText("Comité")).toBeEnabled();
 });
 
 test("changing a name and a role in one save does both", async () => {
@@ -284,7 +304,7 @@ test("changing a name and a role in one save does both", async () => {
   const row = await cards().findByText("Joueuse");
   const changed = row.closest("[data-member]");
   expect(changed).not.toBeNull();
-  expect(changed).toHaveTextContent("Rôles : Membre, Musicien·ne, Comité");
+  expect(changed).toHaveTextContent("Rôles : Membre, Comité");
 });
 
 test("seats somebody on the committee by picking from the list, not by typing", async () => {
@@ -582,8 +602,10 @@ test("the card's labels are German, and their colons lose the French space", asy
   // card.
   expect(card).toHaveTextContent("Benutzername: demo.player");
   expect(card).toHaveTextContent("Register: Cloches");
-  // Every seeded account holds the member role, and Perrine plays in a register.
-  expect(card).toHaveTextContent("Rollen: Mitglied, Musiker·in");
+  // Every seeded account holds the member role, and nothing more for Perrine.
+  expect(card).toHaveTextContent("Rollen: Mitglied");
+  // The switched-off badge, in German, on the one card that carries it.
+  expect(rowFor("Direction")).toHaveTextContent("Nimmt nicht an Anlässen teil");
 });
 
 test("every accessible name still carries the person, in German", async () => {

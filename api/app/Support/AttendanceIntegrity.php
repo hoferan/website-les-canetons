@@ -63,8 +63,11 @@ final class AttendanceIntegrity
      * send the committee hunting for a grant of their own that is not
      * missing.
      *
-     * Dominique Direction organises, holds no `musician`, and never appears
-     * on the chase list, so nobody answers for her either.
+     * Every account holds it through the baseline role (ADR 0051), so this
+     * refuses nobody the API can produce, only an account whose baseline was
+     * taken away by hand in the database. A member switched off with
+     * `takes_part` passes: they may answer, and so may the committee for
+     * them.
      */
     public static function assertAnswerable(Member $member): void
     {

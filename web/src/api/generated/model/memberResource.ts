@@ -328,6 +328,8 @@ export interface MemberResource {
   /** @nullable */
   instructorOfSectionId: number | null;
   publicVisible: boolean;
+  /** Whether events expect an answer from them. Off for a member on a break or an account that only administers the site: they may still answer, but no attendance list names them until they do. */
+  takesPart: boolean;
   /** The roles they hold. Call GET /api/v1/roles to learn what each one grants. */
   roleIds: number[];
 }

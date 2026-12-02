@@ -47,7 +47,10 @@ The rules live in `App\Support\AttendanceIntegrity`:
   the caller's own permission is not what is missing
   ([ADR-0014](0014-authorize-by-permission-never-by-role.md)).
 - The chase list returns every member who holds `attendance.respond`, including
-  those who never answered.
+  those who never answered. _Amended by
+  [ADR-0051](0051-every-member-answers-a-switch-decides-who-is-expected.md):
+  everybody holds it, and the list returns every member with `takes_part` on, plus
+  anybody switched off who answered that event._
 
 Attendance writes are exempt from `If-Match`
 ([ADR-0013](0013-hold-the-api-to-public-standards.md)).
@@ -77,4 +80,3 @@ It was deferred.
 ### A per-event switch to turn attendance off
 
 - Bad, because every event takes attendance.
-

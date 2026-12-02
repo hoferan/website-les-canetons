@@ -175,7 +175,7 @@ class ConditionalWriteTest extends TestCase
         // member's own pending edit of it.
         $event = Event::factory()->create();
 
-        $answering = Member::factory()->administrator()->inSection('Cloches')->musician()->create();
+        $answering = Member::factory()->administrator()->inSection('Cloches')->create();
 
         $before = $this->actingAsMember($answering)
             ->getJson("/api/v1/events/{$event->id}")

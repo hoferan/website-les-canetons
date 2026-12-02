@@ -28,7 +28,7 @@ class EventDraftVisibilityTest extends TestCase
     {
         parent::setUp();
         $this->organiser = Member::factory()->administrator()->create();
-        $this->player = Member::factory()->inSection('Cloches')->musician()->create();
+        $this->player = Member::factory()->inSection('Cloches')->create();
     }
 
     /** @return list<int> */
@@ -125,7 +125,7 @@ class EventDraftVisibilityTest extends TestCase
     {
         // Seeing a draft does not allow answering it: the answer would sit on
         // an event the rest of the band cannot see.
-        $both = Member::factory()->administrator()->inSection('Trompettes')->musician()->create();
+        $both = Member::factory()->administrator()->inSection('Trompettes')->create();
         $draft = Event::factory()->draft()->create();
 
         $this->actingAsMember($both)

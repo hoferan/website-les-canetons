@@ -399,6 +399,7 @@ export const getAuthMeResponseMock = (
   firstName: faker.string.alpha({ length: { min: 10, max: 20 } }),
   lastName: faker.string.alpha({ length: { min: 10, max: 20 } }),
   mustChangePassword: faker.datatype.boolean(),
+  takesPart: faker.datatype.boolean(),
   permissions: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
     () => faker.string.alpha({ length: { min: 10, max: 20 } }),
   ),
@@ -1974,6 +1975,7 @@ export const getMemberIndexResponseMock = (
     committeeFunctionId: faker.helpers.arrayElement([faker.number.int(), null]),
     instructorOfSectionId: faker.helpers.arrayElement([faker.number.int(), null]),
     publicVisible: faker.datatype.boolean(),
+    takesPart: faker.datatype.boolean(),
     roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
       () => faker.number.int(),
     ),
@@ -2003,6 +2005,7 @@ export const getMemberStoreResponseMock = (
     committeeFunctionId: faker.helpers.arrayElement([faker.number.int(), null]),
     instructorOfSectionId: faker.helpers.arrayElement([faker.number.int(), null]),
     publicVisible: faker.datatype.boolean(),
+    takesPart: faker.datatype.boolean(),
     roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
       () => faker.number.int(),
     ),
@@ -2031,6 +2034,7 @@ export const getMemberShowResponseMock = (
   committeeFunctionId: faker.helpers.arrayElement([faker.number.int(), null]),
   instructorOfSectionId: faker.helpers.arrayElement([faker.number.int(), null]),
   publicVisible: faker.datatype.boolean(),
+  takesPart: faker.datatype.boolean(),
   roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
     faker.number.int(),
   ),
@@ -2057,6 +2061,7 @@ export const getMemberUpdateResponseMock = (
   committeeFunctionId: faker.helpers.arrayElement([faker.number.int(), null]),
   instructorOfSectionId: faker.helpers.arrayElement([faker.number.int(), null]),
   publicVisible: faker.datatype.boolean(),
+  takesPart: faker.datatype.boolean(),
   roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
     faker.number.int(),
   ),
@@ -2092,6 +2097,7 @@ export const getMemberRoleReplaceResponseMock = (
     committeeFunctionId: faker.helpers.arrayElement([faker.number.int(), null]),
     instructorOfSectionId: faker.helpers.arrayElement([faker.number.int(), null]),
     publicVisible: faker.datatype.boolean(),
+    takesPart: faker.datatype.boolean(),
     roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
       () => faker.number.int(),
     ),

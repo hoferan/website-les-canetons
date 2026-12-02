@@ -41,6 +41,8 @@ class PermissionOnlyAccessTest extends TestCase
             'one event' => ['get', '/api/v1/events/{event}', []],
             'the event tags' => ['get', '/api/v1/event-tags', []],
             'changing one\'s own password' => ['post', '/api/v1/me/password', $password],
+            // Every member may answer (ADR 0051).
+            'answering an event' => ['put', '/api/v1/events/{event}/attendance', ['status' => 'yes']],
         ];
     }
 
@@ -49,7 +51,7 @@ class PermissionOnlyAccessTest extends TestCase
     public function test_a_baseline_route_refuses_a_player_without_the_baseline(string $method, string $path, array $body): void
     {
         // Plays, answers, and holds everything but the baseline role.
-        $player = Member::factory()->inSection('Cloches')->musician()->withoutBaseline()->create();
+        $player = Member::factory()->inSection('Cloches')->withoutBaseline()->create();
 
         $this->actingAsMember($player)
             ->json($method, $this->path($path), $body)
@@ -70,7 +72,8 @@ class PermissionOnlyAccessTest extends TestCase
 
     public function test_a_register_without_attendance_respond_cannot_answer(): void
     {
-        $member = Member::factory()->inSection('Cloches')->create();
+        // Only a hand edit leaves an account without the baseline role.
+        $member = Member::factory()->inSection('Cloches')->withoutBaseline()->create();
 
         $this->actingAsMember($member)
             ->putJson($this->attendance(), ['status' => 'yes'])
@@ -86,7 +89,7 @@ class PermissionOnlyAccessTest extends TestCase
 
     public function test_attendance_respond_without_a_register_may_answer(): void
     {
-        $member = Member::factory()->musician()->create();
+        $member = Member::factory()->create();
 
         $this->actingAsMember($member)
             ->putJson($this->attendance(), ['status' => 'yes'])
@@ -96,22 +99,21 @@ class PermissionOnlyAccessTest extends TestCase
             ->assertOk();
     }
 
-    public function test_an_organiser_who_does_not_play_is_still_refused(): void
+    public function test_an_organiser_who_takes_no_part_may_still_answer(): void
     {
-        // demo.direction: direction and the baseline, no register, no
-        // musician. The missing permission refuses her at the door.
-        $organiser = Member::factory()->administrator()->create();
+        // demo.direction: direction and the baseline, no register, switched
+        // off. Not expected is not refused (ADR 0051).
+        $organiser = Member::factory()->administrator()->notTakingPart()->create();
 
         $this->actingAsMember($organiser)
             ->putJson($this->attendance(), ['status' => 'yes'])
-            ->assertStatus(403)
-            ->assertJsonPath('code', 'access_denied');
+            ->assertOk();
     }
 
     public function test_an_organiser_who_plays_still_answers_and_manages(): void
     {
         // demo.both: the case an either/or role model breaks.
-        $both = Member::factory()->inSection('Trompettes')->musician()->administrator()->create();
+        $both = Member::factory()->inSection('Trompettes')->administrator()->create();
 
         $this->actingAsMember($both)
             ->putJson($this->attendance(), ['status' => 'yes'])

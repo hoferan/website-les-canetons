@@ -28,7 +28,7 @@ test("lists every role by name, with what it grants", async () => {
 
   expect(
     screen.getAllByTestId("role-card").map((card) => within(card).getByRole("heading").textContent),
-  ).toEqual(["Team Direction", "Comité", "Membre", "Musicien·ne"]);
+  ).toEqual(["Team Direction", "Comité", "Membre"]);
   expect(cardFor("Comité")).toHaveTextContent("Voir les inscriptions, Lire les messages");
 });
 

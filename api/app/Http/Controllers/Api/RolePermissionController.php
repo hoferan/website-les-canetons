@@ -44,7 +44,7 @@ class RolePermissionController extends Controller
         // Unlike PUT /members/{member}/roles, no sessions are ended. Every
         // request reads its permissions afresh (EffectivePermissions), so a
         // removed grant stops working on the holder's next request, and ending
-        // every `musician` session after an edit would log the whole band out.
+        // every session of a role half the band holds would log them all out.
         AccessIntegrity::assertMayReplacePermissions($request->user(), $role, $permissions);
 
         $role->syncPermissions($permissions);

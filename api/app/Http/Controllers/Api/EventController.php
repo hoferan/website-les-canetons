@@ -220,9 +220,15 @@ class EventController extends Controller
      * no cost per event. Nothing is stored: a cached total would need
      * invalidating on every answer, booking and roster change.
      *
-     * The answer count covers only members who currently hold
-     * attendance.respond, so the fraction cannot read 19/18 after somebody
-     * who answered lost it, and it counts the same people as the chase list.
+     * Both count the same people as the chase list (ADR 0051): every member
+     * expected to answer, plus anybody switched off who answered anyway.
+     * The second count is that extra, which EventResource adds to
+     * answerable() for the denominator, so the fraction can never read 19/18.
+     *
+     * Every account holds attendance.respond through the baseline role, so
+     * the permission filter removes nobody today. It stays so that an answer
+     * left by somebody who cannot answer would not count, whatever the roles
+     * say later.
      *
      * Public because EventSeriesController returns EventResource too and
      * needs the same shape.
@@ -236,11 +242,15 @@ class EventController extends Controller
                 'member_id',
                 EffectivePermissions::holders(Permission::AttendanceRespond),
             ),
+            'attendance as '.EventResource::ANSWERED_UNEXPECTED => fn ($query) => $query
+                ->whereIn('member_id', EffectivePermissions::holders(Permission::AttendanceRespond))
+                ->whereIn('member_id', Member::query()->where('takes_part', false)->select('id')),
         ];
     }
 
     /**
-     * How many members are answerable at all: the denominator.
+     * How many members are expected to answer: the part of the denominator
+     * that is the same for every event.
      *
      * A property of the roster, not of the event, so one query for the whole
      * list. Only run for a caller who may see it.
@@ -250,7 +260,10 @@ class EventController extends Controller
     public static function answerable(Request $request): ?int
     {
         return self::maySeeAnswers($request)
-            ? Member::query()->whereIn('id', EffectivePermissions::holders(Permission::AttendanceRespond))->count()
+            ? Member::query()
+                ->where('takes_part', true)
+                ->whereIn('id', EffectivePermissions::holders(Permission::AttendanceRespond))
+                ->count()
             : null;
     }
 

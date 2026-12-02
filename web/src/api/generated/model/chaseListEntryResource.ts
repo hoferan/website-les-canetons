@@ -317,7 +317,7 @@ export interface ChaseListEntryResource {
   firstName: string;
   lastName: string;
   /**
-   * The register they play in, or null for a member who answers without one. For grouping only: holding `attendance.respond` is what puts somebody on this list.
+   * The register they play in, or null for a member who answers without one. For grouping only: `takesPart` on the member, or an answer, is what puts somebody on this list.
    * @nullable
    */
   sectionName: string | null;

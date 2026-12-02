@@ -3011,14 +3011,15 @@ export const getAttendanceIndexUrl = (event: number, params?: AttendanceIndexPar
 };
 
 /**
- * Requires `attendance.view_all`. Returns every member who is answerable
- * for the event, ordered by name, whether or not they have replied: an
- * entry's `attendance` is `null` for somebody who has not, which is what
- * this list is read for.
+ * Requires `attendance.view_all`. Returns every member expected to
+ * answer, ordered by name, whether or not they have replied: an entry's
+ * `attendance` is `null` for somebody who has not, which is what this
+ * list is read for.
  *
- * Answerable means holding `attendance.respond`, whatever the member's
- * register. A member without it, such as somebody who only organises,
- * never appears here.
+ * Expected means `takesPart` is on, whatever the member's register. A
+ * member with it off, on a break or only administering the site, is
+ * listed only once they have answered, and their answer counts like
+ * anybody else's.
  *
  * Each entry carries the member's name and register alongside their
  * answer, and an answer says whether the direction entered it rather than
@@ -10361,8 +10362,8 @@ export const getMemberStoreUrl = () => {
 /**
  * Requires `members.manage`. Creating a person creates their account:
  * every member has one. Send `firstName`, `lastName`, `username` and
- * `publicVisible`, and optionally `sectionId`, `committeeFunctionId` and
- * `instructorOfSectionId`.
+ * `publicVisible`, and optionally `sectionId`, `committeeFunctionId`,
+ * `instructorOfSectionId` and `takesPart`, which is on unless sent off.
  *
  * Answers `201` with `member` and `generatedPassword`, a readable password
  * the server minted for the new account. It is shown in this response and

@@ -49,6 +49,8 @@ class MemberFactory extends Factory
             'must_change_password' => false,
             // Publishing a minor's name is opt-in; matches the column default.
             'public_visible' => false,
+            // Expected at events, as the column defaults to.
+            'takes_part' => true,
             'section_id' => null,
             'committee_function_id' => null,
             'instructor_of_section_id' => null,
@@ -116,10 +118,14 @@ class MemberFactory extends Factory
         });
     }
 
-    /** Holds the seeded `musician` role, and so answers for events. */
-    public function musician(): static
+    /**
+     * Not expected at events: a member on a break, or an account that only
+     * administers the site. They may still answer, through the baseline role,
+     * but no chase list names them until they do (ADR 0051).
+     */
+    public function notTakingPart(): static
     {
-        return $this->withRole('musician');
+        return $this->state(fn (): array => ['takes_part' => false]);
     }
 
     public function withRole(Role|string $role): static
@@ -132,8 +138,8 @@ class MemberFactory extends Factory
     }
 
     /**
-     * Sets the register only: it groups and displays, and grants nothing. A
-     * member who should answer for events needs musician() as well.
+     * Sets the register only: it groups and displays, and grants nothing.
+     * Whether the member is asked about events is notTakingPart()'s business.
      */
     public function inSection(Section|string $section): static
     {

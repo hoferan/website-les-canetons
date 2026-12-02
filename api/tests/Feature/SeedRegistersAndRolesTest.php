@@ -56,9 +56,9 @@ class SeedRegistersAndRolesTest extends TestCase
     {
         $direction = Role::where('key', 'direction')->sole();
 
-        // The three account-level permissions belong to `member` and `musician`.
-        // Direction holds `member` beside them, so it still sees the planning;
-        // it does not answer events unless it also plays.
+        // The three account-level permissions belong to the baseline `member`
+        // role, which direction's holders hold beside it, so they still see
+        // the planning and may answer events.
         $expected = array_filter(
             Permission::cases(),
             fn (Permission $p): bool => ! in_array($p, [

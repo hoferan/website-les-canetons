@@ -7,17 +7,26 @@ use App\Models\Role;
 use App\Support\EffectivePermissions;
 use App\Support\Permission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\BeforeEveryMemberAnswers;
 use Tests\TestCase;
 
 /**
  * Moving answering from the register to attendance.respond takes it away from
  * nobody. A member given a register after 2026_09_29_000002 ran holds only the
- * baseline role, which is the state every factory member with inSection() and
- * no musician() reproduces.
+ * baseline role, which is the state every factory member with inSection()
+ * reproduces.
  */
 class GrantMusicianToCurrentPlayersTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // This migration ran before every member could answer, so it is
+        // tested against the database as it stood then.
+        BeforeEveryMemberAnswers::restore();
+    }
 
     public function test_a_player_who_joined_after_the_roles_existed_can_answer_again(): void
     {
@@ -42,7 +51,7 @@ class GrantMusicianToCurrentPlayersTest extends TestCase
     public function test_it_is_safe_to_run_twice(): void
     {
         $player = Member::factory()->inSection('Cloches')->create();
-        $alreadyMusician = Member::factory()->inSection('Batteurs')->musician()->create();
+        $alreadyMusician = Member::factory()->inSection('Batteurs')->withRole('musician')->create();
 
         $this->migration()->up();
         $this->migration()->up();

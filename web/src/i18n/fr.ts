@@ -26,11 +26,13 @@ export const fr = {
     },
     member: {
       label: "Membre",
-      hint: "Voit le planning et gère son propre mot de passe. Tous les comptes ont ce rôle.",
+      hint: "Voit le planning, répond aux événements et gère son propre mot de passe. Tous les comptes ont ce rôle.",
     },
+    // Retired by migration 2026_12_02_000004 (ADR 0051), which keeps it only
+    // where the committee changed what it grants. The name stays for that
+    // case; there is no hint, so the editor lists what it now grants.
     musician: {
       label: "Musicien·ne",
-      hint: "Répond aux événements et compte parmi les personnes attendues.",
     },
   },
 
@@ -304,6 +306,7 @@ export const fr = {
     committeeFunctionId: "Fonction au comité",
     instructorOfSectionId: "Moniteur du pupitre",
     publicVisible: "Visible publiquement",
+    takesPart: "Participe aux événements",
     roleIds: "Rôles",
     permissions: "Droits",
     currentPassword: "Mot de passe actuel",
@@ -1002,11 +1005,9 @@ export const fr = {
     rolesLabel: "Rôles\u00a0: {{value}}",
     noSection: "Aucun pupitre",
     noRoles: "Aucun rôle",
-    // A register held without any role granting attendance.respond. The label
-    // is the consequence, worded like the musician role's own hint; the name
-    // adds the register, for a screen reader that reaches it without the card.
-    notAnswering: "Ne répond pas aux événements",
-    notAnsweringName: "Dans un pupitre, mais ne répond pas aux événements",
+    // A member with "Participe aux événements" off: on a break, or an
+    // account that only administers the site (ADR 0051).
+    notTakingPart: "Ne participe pas aux événements",
 
     // Searching the roster. The label is the field's accessible name and its
     // placeholder; the two selects default to "all".
@@ -1075,6 +1076,10 @@ export const fr = {
     // Its own key, not eventForm.isPublic, though the French is the same:
     // there an event appears on the public agenda, here a person on /band.
     publicVisible: "Visible sur le site public",
+    // Who is expected at events, not who may answer: everybody may.
+    takesPart: "Participe aux événements",
+    takesPartHint:
+      "Relancé·e pour chaque événement. Off pour une pause ou un compte d’administration.",
     rolesLegend: "Rôles",
     rolesAfterSave:
       "Les rôles s’attribuent après avoir enregistré la personne\u00a0: donner des droits est une action à part, qui coupe les sessions en cours et laisse une trace.",

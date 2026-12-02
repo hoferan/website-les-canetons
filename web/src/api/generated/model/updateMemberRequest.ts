@@ -336,7 +336,7 @@ export interface UpdateMemberRequest {
    */
   username?: string;
   /**
-   * The register the member plays in, from `GET /api/v1/sections`. Send `null` to take them out of every register, which also takes them off attendance lists.
+   * The register the member plays in, from `GET /api/v1/sections`. Send `null` to take them out of every register. Display only: it decides nothing about attendance.
    * @nullable
    */
   sectionId?: number | null;
@@ -352,4 +352,6 @@ export interface UpdateMemberRequest {
   instructorOfSectionId?: number | null;
   /** Whether the member's name may appear on the public site. */
   publicVisible?: boolean;
+  /** Whether events expect an answer from the member. False takes them off every attendance list until they answer themselves; they may still answer. */
+  takesPart?: boolean;
 }

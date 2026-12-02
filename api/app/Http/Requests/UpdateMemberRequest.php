@@ -58,7 +58,7 @@ class UpdateMemberRequest extends FormRequest
                 Rule::unique('members', 'username')->ignore($member?->id),
             ],
 
-            /** The register the member plays in, from `GET /api/v1/sections`. Send `null` to take them out of every register, which also takes them off attendance lists. */
+            /** The register the member plays in, from `GET /api/v1/sections`. Send `null` to take them out of every register. Display only: it decides nothing about attendance. */
             'sectionId' => ['sometimes', 'nullable', 'integer', 'exists:sections,id'],
             /** The seat the member holds on the committee, from `GET /api/v1/committee-functions`. Send `null` to take them off the committee. */
             'committeeFunctionId' => ['sometimes', 'nullable', 'integer', 'exists:committee_functions,id'],
@@ -66,6 +66,8 @@ class UpdateMemberRequest extends FormRequest
             'instructorOfSectionId' => ['sometimes', 'nullable', 'integer', 'exists:sections,id'],
             /** Whether the member's name may appear on the public site. */
             'publicVisible' => ['sometimes', 'boolean'],
+            /** Whether events expect an answer from the member. False takes them off every attendance list until they answer themselves; they may still answer. */
+            'takesPart' => ['sometimes', 'boolean'],
         ];
     }
 }

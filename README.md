@@ -16,7 +16,7 @@ French at `/` and German under `/de/`.
 ## Tech stack
 
 - **React + TypeScript**, built by **Vite 8** and styled with **Tailwind 4**.
-  The build output *is* the document root: `index.html` plus hashed bundles.
+  The build output _is_ the document root: `index.html` plus hashed bundles.
 - **Laravel 13** on **PHP 8.4**, owning the whole JSON API and the database
   schema, deployed as `_api/` inside that document root. The SPA talks to it
   through a client generated from the OpenAPI document, never by hand.
@@ -43,12 +43,12 @@ npm run dev:web # Vite dev server on :5173 — where you actually work
 **Never `docker compose up` directly** — the stack needs a generated overlay file in
 place first, which `npm run dev` handles for you (see [CLAUDE.md](CLAUDE.md) for why).
 
-| URL | What |
-| --- | --- |
-| http://localhost:5173 | Vite dev server (HMR), proxying `/api` and `/sanctum` to :8090 |
-| http://localhost:8090 | Apache serving the **built** artifact — parity checks |
+| URL                   | What                                                            |
+| --------------------- | --------------------------------------------------------------- |
+| http://localhost:5173 | Vite dev server (HMR), proxying `/api` and `/sanctum` to :8090  |
+| http://localhost:8090 | Apache serving the **built** artifact — parity checks           |
 | http://localhost:8091 | DbGate — DB UI, opens straight into `lescanetons` with no login |
-| http://localhost:8025 | Mailpit (catches outgoing mail) |
+| http://localhost:8025 | Mailpit (catches outgoing mail)                                 |
 
 The :8090 stack serves whatever `npm run build` last produced; it does not pick
 up source edits. That is the point — it is the parity check.
@@ -56,18 +56,18 @@ up source edits. That is the point — it is the parity check.
 Seeded test logins (synthetic data, all passwords `demo`). Every member has an
 account, because the roster is the people the band tracks for events. Roles are
 editable data grouping permissions, so what a login can do is listed rather than
-named. Every account holds the baseline `member` role (see the events, manage
-one's own account). A register only groups and displays; answering for events
-comes from the `musician` role, which the seeder grants to everyone it puts in
-a register.
+named. Every account holds the baseline `member` role (see the events, answer
+them, manage one's own account). A register only groups and displays; whether
+somebody is expected at events is their "Participe aux événements" switch,
+which the seeder turns off only for `demo.direction`.
 
-| Username         | What they can do                                                    |
-| ---------------- | --------------------------------------------------------------------- |
-| `demo.direction` | Holds `direction`, which grants every permission except the three account-level ones. Has no register and no `musician`, so never appears in an attendance list. |
-| `demo.player`    | Plays in Cloches and holds `musician`, so answers for events, and nothing more. |
-| `demo.both`      | Plays in Trompettes and holds both `musician` and `direction`, so answers for events and manages them. The case an either/or role matrix cannot express. |
-| `demo.committee` | Plays in Trombones, holds `musician`, and holds `committee`, which grants `registrations.view` and `messages.view`: the guest lists and the inbox, read only. |
-| `demo.young`     | Plays in Batteurs and holds `musician`. The account a parent uses on the child's behalf. |
+| Username         | What they can do                                                                                                                                                           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `demo.direction` | Holds `direction`, which grants every permission except the three account-level ones. Has no register and takes no part in events, so never appears in an attendance list. |
+| `demo.player`    | Plays in Cloches and answers for events, and nothing more.                                                                                                                 |
+| `demo.both`      | Plays in Trompettes and holds `direction`, so answers for events and manages them. The case an either/or role matrix cannot express.                                       |
+| `demo.committee` | Plays in Trombones and holds `committee`, which grants `registrations.view` and `messages.view`: the guest lists and the inbox, read only.                                 |
+| `demo.young`     | Plays in Batteurs. The account a parent uses on the child's behalf.                                                                                                        |
 
 A sixth account, `comite.local`, is created on a fresh database by the
 `bootstrap_first_administrator` migration rather than by the seeder — migrations

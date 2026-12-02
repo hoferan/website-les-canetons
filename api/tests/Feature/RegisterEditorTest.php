@@ -210,7 +210,7 @@ class RegisterEditorTest extends TestCase
     {
         $register = $this->register('Trompettes');
         $register->update(['name_de' => 'Trompeten']);
-        $player = Member::factory()->inSection($register)->musician()->create(['public_visible' => true]);
+        $player = Member::factory()->inSection($register)->create(['public_visible' => true]);
         $event = Event::factory()->create();
 
         $this->acting($player)->getJson('/api/v1/me')->assertJsonPath('sectionNameDe', 'Trompeten');

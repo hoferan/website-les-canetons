@@ -356,14 +356,16 @@ export interface EventResource {
   /** Whether the event may be shown to people outside the band. */
   isPublic: boolean;
   /**
-   * How many answerable members have replied, or null when the
-   * caller may not see answers.
+   * How many people on the event's attendance list have replied,
+   * or null when the caller may not see answers.
    * @nullable
    */
   answeredCount: number | null;
   /**
-   * How many members are answerable at all: the denominator of the
-   * fraction. Null when the caller may not see answers.
+   * How many people are on the event's attendance list: every
+   * member expected to answer, plus anybody not expected who
+   * answered anyway. The denominator of the fraction, so never
+   * below `answeredCount`. Null when the caller may not see answers.
    * @nullable
    */
   answerableCount: number | null;

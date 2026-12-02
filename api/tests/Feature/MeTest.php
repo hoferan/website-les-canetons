@@ -24,7 +24,7 @@ class MeTest extends TestCase
     public function test_it_returns_identity_and_effective_permissions(): void
     {
         $section = Section::create(['name' => 'Clarinettes', 'sort_order' => 1]);
-        $member = Member::factory()->named('Léa', 'Keller', 'lea.keller')->inSection($section)->musician()->create();
+        $member = Member::factory()->named('Léa', 'Keller', 'lea.keller')->inSection($section)->create();
         $role = Role::factory()->create();
         $role->syncPermissions([Permission::EventsManage, Permission::AttendanceViewAll]);
         $member->roles()->attach($role);
@@ -52,7 +52,7 @@ class MeTest extends TestCase
         // is pinned with assertSame(). Do not fold it into assertJson().
         $this->assertSame(false, $response->json('mustChangePassword'));
 
-        // The role made here, plus the baseline and musician the factory gave.
+        // The role made here, plus the baseline the factory gave.
         $this->assertEqualsCanonicalizing(
             ['events.manage', 'attendance.view_all', 'events.view', 'account.manage', 'attendance.respond'],
             $response->json('permissions'),
@@ -120,22 +120,24 @@ class MeTest extends TestCase
         $this->assertStringNotContainsString('argon2', json_encode($body));
     }
 
-    public function test_answering_for_events_is_read_from_permissions_alone(): void
+    public function test_may_answer_and_is_expected_are_separate_questions(): void
     {
-        // The SPA shows the answer buttons on can('attendance.respond'), so
-        // `permissions` has to agree with what the API lets through, whatever
-        // the register says. No second field such as `isPlayer` may say the
-        // same thing, since two answers to one question can disagree.
-        $registerOnly = Member::factory()->named('Marc', 'Rossier', 'marc.rossier')->inSection('Cloches')->create();
-        $unplaced = Member::factory()->named('Nora', 'Bulliard', 'nora.bulliard')->musician()->create();
+        // The SPA shows the answer buttons on can('attendance.respond') and
+        // the to-do of owed answers on `takesPart` (ADR 0051): a member on a
+        // break may answer and owes nothing. The register decides neither, so
+        // no field such as `isPlayer` may stand in for them.
+        $onBreak = Member::factory()->named('Marc', 'Rossier', 'marc.rossier')->inSection('Cloches')->notTakingPart()->create();
+        $unplaced = Member::factory()->named('Nora', 'Bulliard', 'nora.bulliard')->create();
 
-        $inRegister = $this->actingAsMember($registerOnly->fresh())->getJson('/api/v1/me')->json();
-        $withRole = $this->actingAsMember($unplaced->fresh())->getJson('/api/v1/me')->json();
+        $paused = $this->actingAsMember($onBreak->fresh())->getJson('/api/v1/me')->json();
+        $asked = $this->actingAsMember($unplaced->fresh())->getJson('/api/v1/me')->json();
 
-        $this->assertNotContains('attendance.respond', $inRegister['permissions']);
-        $this->assertContains('attendance.respond', $withRole['permissions']);
-        $this->assertArrayNotHasKey('isPlayer', $inRegister);
-        $this->assertArrayNotHasKey('isPlayer', $withRole);
+        $this->assertContains('attendance.respond', $paused['permissions']);
+        $this->assertContains('attendance.respond', $asked['permissions']);
+        $this->assertFalse($paused['takesPart']);
+        $this->assertTrue($asked['takesPart']);
+        $this->assertArrayNotHasKey('isPlayer', $paused);
+        $this->assertArrayNotHasKey('isPlayer', $asked);
     }
 
     public function test_the_response_is_never_cached(): void

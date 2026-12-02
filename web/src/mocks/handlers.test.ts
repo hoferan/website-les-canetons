@@ -14,7 +14,7 @@ import {
 import type { StoreRegistrationRequest } from "../api/generated/model";
 import { ApiError } from "../api/http";
 import { publicWriteHeaders } from "../api/publicWrite";
-import { setMemberRoles, setMockUser } from "./handlers";
+import { setMemberTakesPart, setMockUser } from "./handlers";
 
 /**
  * The `If-Match` a conditional write owes, read the way a screen reads it.
@@ -73,6 +73,7 @@ test("GET /me reports whoever setMockUser logged in", async () => {
     firstName: "Dominique",
     lastName: "Direction",
     mustChangePassword: false,
+    takesPart: false,
     sectionName: null,
     sectionNameDe: null,
     committeeFunctionName: null,
@@ -96,6 +97,7 @@ test("GET /me reports whoever setMockUser logged in", async () => {
       "roles.manage",
       "events.view",
       "account.manage",
+      "attendance.respond",
     ],
   });
 });
@@ -241,14 +243,16 @@ test("creating a member mints only the baseline role, whatever the body asks for
       roleIds: number[];
       sectionName: string;
       mustChangePassword: boolean;
+      takesPart: boolean;
     };
     generatedPassword: string;
   };
 
   expect(response.status).toBe(201);
-  // The baseline `member` role (id 3), never `direction` (1) as asked and never
-  // `musician` (4) although a register was given.
+  // The baseline `member` role (id 3), never `direction` (1) as asked.
   expect(created.member.roleIds).toEqual([3]);
+  // Expected at events unless sent off, as StoreMemberRequest defaults it.
+  expect(created.member.takesPart).toBe(true);
   // Derived from sectionId in the real Resource, so it can never disagree.
   expect(created.member.sectionName).toBe("Cloches");
   expect(created.member.mustChangePassword).toBe(true);
@@ -426,7 +430,7 @@ test("seeded roles carry a key and their permissions, and no typed name", async 
 
   // The UI resolves a seeded role's name from `key`. A name here would let a
   // screen render one the real API never sends for a role nobody renamed.
-  expect(roles.map((role) => role.key)).toEqual(["direction", "committee", "member", "musician"]);
+  expect(roles.map((role) => role.key)).toEqual(["direction", "committee", "member"]);
   expect(roles.every((role) => role.labelFr === null && role.labelDe === null)).toBe(true);
 });
 
@@ -467,9 +471,9 @@ test("editing a member changes only what the real request validates", async () =
   // Clearing a register is an explicit null, not an absent field.
   expect(member.sectionId).toBeNull();
   expect(member.sectionName).toBeNull();
-  // The write did not touch roleIds: what remains is Perrine's seeded roles,
-  // member (3) and musician (4), not the [1] the body tried to set.
-  expect(member.roleIds).toEqual([3, 4]);
+  // The write did not touch roleIds: what remains is Perrine's seeded role,
+  // member (3), not the [1] the body tried to set.
+  expect(member.roleIds).toEqual([3]);
 });
 
 // ---------------------------------------------------------------- the planning
@@ -784,17 +788,44 @@ test("a draft takes no answers: 404 for a player, 409 for a manager", async () =
   expect(((await asManager.json()) as { code: string }).code).toBe("event_not_published");
 });
 
-test("the chase list follows the roles, never the register", async () => {
-  // Perrine (2) plays in Cloches. Left with the baseline alone she holds no
-  // attendance.respond, and the real chase list leaves her out, because it
-  // asks EffectivePermissions::holders() and not the register. Nadia (5)
-  // keeps musician and stays on it.
-  setMemberRoles(2, [3]);
+test("the chase list follows takesPart, never the register", async () => {
+  // Perrine (2) plays in Cloches. Switched off she is not expected, and the
+  // real chase list leaves her out, because it reads takes_part and not the
+  // register. Nadia (5) still takes part and stays on it; Dominique (1) takes
+  // part in nothing and is not on it either. Event 5, which neither of them
+  // has answered: an answer would put Perrine back on.
+  setMemberTakesPart(2, false);
   setMockUser("demo.direction");
-  const rows = await rowsOf<{ memberId: number }>("/api/v1/events/1/attendance");
+  const rows = await rowsOf<{ memberId: number }>("/api/v1/events/5/attendance");
 
   expect(rows.map((row) => row.memberId)).not.toContain(2);
+  expect(rows.map((row) => row.memberId)).not.toContain(1);
   expect(rows.map((row) => row.memberId)).toContain(5);
+});
+
+test("an answer from somebody switched off puts them on that event's list and counts", async () => {
+  // ADR 0051: switched off is not expected, but an answer still counts, on
+  // both sides of the planning's fraction, as EventController::counts() does.
+  setMemberTakesPart(2, false);
+  setMockUser("demo.player");
+  await fetch("/api/v1/events/5/attendance", {
+    method: "PUT",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ status: "yes" }),
+  });
+
+  setMockUser("demo.direction");
+  const rows = await rowsOf<{ memberId: number; attendance: { status: string } | null }>(
+    "/api/v1/events/5/attendance",
+  );
+  const planning = await rowsOf<{ id: number; answeredCount: number; answerableCount: number }>(
+    "/api/v1/events",
+  );
+  const event = planning.find((row) => row.id === 5);
+
+  expect(rows.find((row) => row.memberId === 2)?.attendance?.status).toBe("yes");
+  expect(event?.answerableCount).toBe(rows.length);
+  expect(event?.answeredCount).toBe(rows.filter((row) => row.attendance !== null).length);
 });
 
 test("the public agenda leaves out a public draft", async () => {

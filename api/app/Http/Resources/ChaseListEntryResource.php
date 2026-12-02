@@ -8,8 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * One row of the chase list: a member who holds attendance.respond, and what
- * they said if anything.
+ * One row of the chase list: a member expected to answer, or one switched off
+ * who answered anyway (ADR 0051), and what they said if anything.
  *
  * `attendance` is null for somebody who has not replied; the list is read to
  * find those. The register travels as a name, not an id, because the screen
@@ -27,7 +27,7 @@ class ChaseListEntryResource extends JsonResource
             'memberId' => $this->id,
             'firstName' => $this->first_name,
             'lastName' => $this->last_name,
-            /** The register they play in, or null for a member who answers without one. For grouping only: holding `attendance.respond` is what puts somebody on this list. */
+            /** The register they play in, or null for a member who answers without one. For grouping only: `takesPart` on the member, or an answer, is what puts somebody on this list. */
             'sectionName' => $this->sectionName(),
             /** The register's German name, or null when nobody has typed one: show `sectionName` then. */
             'sectionNameDe' => $this->sectionNameDe(),

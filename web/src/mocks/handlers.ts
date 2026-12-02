@@ -82,6 +82,7 @@ const USERS = {
     firstName: "Dominique",
     lastName: "Direction",
     mustChangePassword: false,
+    takesPart: false,
     sectionName: null,
     sectionNameDe: null,
     committeeFunctionName: null,
@@ -102,6 +103,7 @@ const USERS = {
       "roles.manage",
       "events.view",
       "account.manage",
+      "attendance.respond",
     ],
   },
   // Plays, organises nothing.
@@ -111,10 +113,11 @@ const USERS = {
     firstName: "Perrine",
     lastName: "Player",
     mustChangePassword: false,
+    takesPart: true,
     sectionName: "Cloches",
     sectionNameDe: null,
     committeeFunctionName: null,
-    roles: seeded("member", "musician"),
+    roles: seeded("member"),
     permissions: ["events.view", "account.manage", "attendance.respond"],
   },
   // An organiser who also plays; DevSeeder's comment says why this case
@@ -129,10 +132,11 @@ const USERS = {
     firstName: "Bastien",
     lastName: "Both",
     mustChangePassword: true,
+    takesPart: true,
     sectionName: "Trompettes",
     sectionNameDe: null,
     committeeFunctionName: null,
-    roles: seeded("direction", "member", "musician"),
+    roles: seeded("direction", "member"),
     permissions: [
       "events.manage",
       "attendance.view_all",
@@ -161,10 +165,11 @@ const USERS = {
     firstName: "Camille",
     lastName: "Committee",
     mustChangePassword: false,
+    takesPart: true,
     sectionName: "Trombones",
     sectionNameDe: null,
     committeeFunctionName: "Responsable intendance",
-    roles: seeded("committee", "member", "musician"),
+    roles: seeded("committee", "member"),
     permissions: [
       "registrations.view",
       "messages.view",
@@ -183,10 +188,11 @@ const USERS = {
     firstName: "Marceau",
     lastName: "Nouveau",
     mustChangePassword: true,
+    takesPart: true,
     sectionName: "Cloches",
     sectionNameDe: null,
     committeeFunctionName: null,
-    roles: seeded("member", "musician"),
+    roles: seeded("member"),
     permissions: ["events.view", "account.manage", "attendance.respond"],
   },
   // Edits the roster and the history and holds nothing else: no images.manage,
@@ -198,11 +204,18 @@ const USERS = {
     firstName: "Rosa",
     lastName: "Roster",
     mustChangePassword: false,
+    takesPart: true,
     sectionName: null,
     sectionNameDe: null,
     committeeFunctionName: null,
     roles: seeded("member"),
-    permissions: ["members.manage", "history.manage", "events.view", "account.manage"],
+    permissions: [
+      "members.manage",
+      "history.manage",
+      "events.view",
+      "account.manage",
+      "attendance.respond",
+    ],
   },
   // A young member whose parent uses the login on their behalf. Plays and
   // holds no organising permission.
@@ -212,27 +225,29 @@ const USERS = {
     firstName: "Nadia",
     lastName: "Sansconnexion",
     mustChangePassword: false,
+    takesPart: true,
     sectionName: "Batteurs",
     sectionNameDe: null,
     committeeFunctionName: null,
-    roles: seeded("member", "musician"),
+    roles: seeded("member"),
     permissions: ["events.view", "account.manage", "attendance.respond"],
   },
   // The two cases that prove the register is display only (#192), session
-  // fixtures with no roster row. One sits in a register without musician, so
-  // nothing asks them to answer; the other holds musician in no register, and
-  // is asked.
+  // fixtures with no roster row. One sits in a register and takes no part, so
+  // nothing asks them to answer; the other takes part in no register, and is
+  // asked (ADR 0051).
   "demo.registeronly": {
     id: 8,
     username: "demo.registeronly",
     firstName: "Rita",
     lastName: "Registeronly",
     mustChangePassword: false,
+    takesPart: false,
     sectionName: "Cloches",
     sectionNameDe: null,
     committeeFunctionName: null,
     roles: seeded("member"),
-    permissions: ["events.view", "account.manage"],
+    permissions: ["events.view", "account.manage", "attendance.respond"],
   },
   "demo.unplaced": {
     id: 9,
@@ -240,10 +255,11 @@ const USERS = {
     firstName: "Ulysse",
     lastName: "Unplaced",
     mustChangePassword: false,
+    takesPart: true,
     sectionName: null,
     sectionNameDe: null,
     committeeFunctionName: null,
-    roles: seeded("member", "musician"),
+    roles: seeded("member"),
     permissions: ["events.view", "account.manage", "attendance.respond"],
   },
   // No role at all, not even the baseline: the API refuses to produce this
@@ -255,6 +271,7 @@ const USERS = {
     firstName: "Noé",
     lastName: "Sansrole",
     mustChangePassword: false,
+    takesPart: true,
     sectionName: null,
     sectionNameDe: null,
     committeeFunctionName: null,
@@ -269,11 +286,12 @@ const USERS = {
     firstName: "Gaëlle",
     lastName: "Guestlists",
     mustChangePassword: false,
+    takesPart: true,
     sectionName: null,
     sectionNameDe: null,
     committeeFunctionName: null,
     roles: seeded("member"),
-    permissions: ["events.view", "account.manage", "registrations.view"],
+    permissions: ["events.view", "account.manage", "attendance.respond", "registrations.view"],
   },
 } satisfies Record<string, MockUser>;
 
@@ -528,25 +546,21 @@ function initialRoles(): RoleResource[] {
       labelFr: null,
       labelDe: null,
       isBaseline: true,
-      permissions: ["events.view", "account.manage"],
-    },
-    {
-      id: 4,
-      key: "musician",
-      labelFr: null,
-      labelDe: null,
-      isBaseline: false,
-      permissions: ["attendance.respond"],
+      // attendance.respond since migration 2026_12_02_000003: every member
+      // may answer. Who is expected to is the member's takesPart.
+      permissions: ["events.view", "account.manage", "attendance.respond"],
     },
   ];
 }
 
 /**
  * Mutable, like the roster: the mocked role editor changes it, and
- * resetRoles() puts the seeded four back between tests. Changed in place, so
+ * resetRoles() puts the seeded three back between tests. Changed in place, so
  * every handler holding the array sees the same one.
  */
 const ROLES: RoleResource[] = initialRoles();
+// 5, not 4: `musician` held id 4 until migration 2026_12_02_000004 retired
+// it, and a real database does not hand a deleted id out again.
 let nextRoleId = 5;
 
 function resetRoles(): void {
@@ -675,14 +689,24 @@ function refuseLockout(roleId: number, permissions: string[] | null) {
 }
 
 /**
- * Whether a roster row answers for events: one of its roles grants
- * attendance.respond, whatever its register says. The real API asks the same
- * question of the same data, through EffectivePermissions::holders().
+ * Whether a roster row may answer for events: one of its roles grants
+ * attendance.respond, whatever its register says. The baseline does, so every
+ * row may. The real API asks the same question of the same data, through
+ * EffectivePermissions::holders().
  */
-function answersEvents(member: { roleIds: number[] }): boolean {
+function mayAnswer(member: { roleIds: number[] }): boolean {
   return member.roleIds.some((roleId) =>
     ROLES.find((role) => role.id === roleId)?.permissions.includes("attendance.respond"),
   );
+}
+
+/**
+ * Whether a roster row is on an event's chase list: expected because
+ * `takesPart` is on, or switched off and answered anyway (ADR 0051). The
+ * same rule as AttendanceController::index and EventController::counts().
+ */
+function onListFor(eventId: number, member: MemberResource): boolean {
+  return mayAnswer(member) && (member.takesPart || answers.has(answerKey(eventId, member.id)));
 }
 
 /** The password the seeded accounts use, and so the one re-authentication takes. */
@@ -906,12 +930,14 @@ function initialMembers(): MemberResource[] {
       // seen" and "never": only logging in writes the column, and no endpoint
       // can. A fixed instant, so screenshots do not change.
       lastLoginAt: "2026-09-01T19:30:00+02:00",
-      // Organises, does not play, so never in an attendance list.
+      // Organises and does not play. An account that administers, so
+      // switched off and never in an attendance list.
       sectionId: null,
       sectionName: null,
       committeeFunctionId: null,
       instructorOfSectionId: null,
       publicVisible: true,
+      takesPart: false,
       roleIds: [1, 3],
     },
     {
@@ -926,7 +952,8 @@ function initialMembers(): MemberResource[] {
       committeeFunctionId: null,
       instructorOfSectionId: null,
       publicVisible: true,
-      roleIds: [3, 4],
+      takesPart: true,
+      roleIds: [3],
     },
     {
       // Plays and organises: the case an either/or role model breaks.
@@ -950,7 +977,8 @@ function initialMembers(): MemberResource[] {
       // player and under the drummers as an instructor.
       instructorOfSectionId: 1,
       publicVisible: true,
-      roleIds: [1, 3, 4],
+      takesPart: true,
+      roleIds: [1, 3],
     },
     {
       id: 4,
@@ -967,7 +995,8 @@ function initialMembers(): MemberResource[] {
       committeeFunctionId: 5,
       instructorOfSectionId: null,
       publicVisible: true,
-      roleIds: [2, 3, 4],
+      takesPart: true,
+      roleIds: [2, 3],
     },
     {
       // Their parent uses the login on their behalf, so the account is used
@@ -984,7 +1013,8 @@ function initialMembers(): MemberResource[] {
       committeeFunctionId: null,
       instructorOfSectionId: null,
       publicVisible: true,
-      roleIds: [3, 4],
+      takesPart: true,
+      roleIds: [3],
     },
   ];
 }
@@ -1055,6 +1085,14 @@ export function setMemberRoles(id: number, roleIds: number[]): void {
   const member = members.find((row) => row.id === id);
   if (member) {
     member.roleIds = roleIds;
+  }
+}
+
+/** Test seam: switch one member's "Participe aux événements" without a form. */
+export function setMemberTakesPart(id: number, takesPart: boolean): void {
+  const member = members.find((row) => row.id === id);
+  if (member) {
+    member.takesPart = takesPart;
   }
 }
 
@@ -1961,21 +1999,23 @@ function mineOn(eventId: number): MockRegistration | undefined {
 }
 
 /**
- * How many answerable members have replied to an event.
+ * How many people on an event's chase list have replied.
  *
  * Counts through the roster rather than over the answers map, so an answer
- * from somebody who no longer answers for events is not counted: the same
- * constraint EventController::counts() puts in the subselect.
+ * from somebody who may no longer answer is not counted: the same constraint
+ * EventController::counts() puts in the subselect.
  */
 function answeredCountFor(eventId: number): number {
-  return members.filter(
-    (member) => answersEvents(member) && answers.has(answerKey(eventId, member.id)),
-  ).length;
+  return members.filter((member) => mayAnswer(member) && answers.has(answerKey(eventId, member.id)))
+    .length;
 }
 
-/** The denominator: everybody who answers for events. A property of the roster, not of the event. */
-function answerableCount(): number {
-  return members.filter(answersEvents).length;
+/**
+ * The denominator: everybody on the event's chase list, so the members
+ * expected plus anybody switched off who answered anyway (ADR 0051).
+ */
+function answerableCountFor(eventId: number): number {
+  return members.filter((member) => onListFor(eventId, member)).length;
 }
 
 /**
@@ -2005,7 +2045,7 @@ function withCommitteeCounts(event: EventResource): EventResource {
   return {
     ...event,
     answeredCount: maySeeAnswers ? answeredCountFor(event.id) : null,
-    answerableCount: maySeeAnswers ? answerableCount() : null,
+    answerableCount: maySeeAnswers ? answerableCountFor(event.id) : null,
     guestCount: maySeeGuests ? guestsFor(event.id) : null,
   };
 }
@@ -2015,8 +2055,9 @@ function withCommitteeCounts(event: EventResource): EventResource {
  *
  * Its own code rather than `access_denied`, as in the real API: on the
  * on-behalf route the caller holds every permission it needs, and it is the
- * member being answered for who is not asked. Dominique Direction is the
- * case: she organises and plays nothing.
+ * member being answered for who cannot answer. Every account holds the
+ * permission through the baseline, so only a stripped session fixture such
+ * as demo.nobaseline reaches it.
  */
 const notAnswerable = () =>
   problem(403, "not_answerable", "This member holds no role granting attendance.respond");
@@ -4068,8 +4109,10 @@ const overrides = [
       committeeFunctionId: body.committeeFunctionId ?? null,
       instructorOfSectionId: body.instructorOfSectionId ?? null,
       publicVisible: body.publicVisible ?? false,
-      // The baseline `member` role of ROLES, and never `musician`: a register
-      // grants nothing by itself.
+      // On unless sent off, as StoreMemberRequest defaults it.
+      takesPart: body.takesPart ?? true,
+      // The baseline `member` role of ROLES: a register grants nothing by
+      // itself.
       roleIds: [3],
     };
     members.push(member);
@@ -4108,6 +4151,7 @@ const overrides = [
       "committeeFunctionId",
       "instructorOfSectionId",
       "publicVisible",
+      "takesPart",
     ] as const;
     const updated = { ...existing };
     for (const field of editable) {
@@ -5033,7 +5077,7 @@ const overrides = [
    * Attendance
    * ---------------------------------------------------------------------- */
 
-  // The chase list: every answerable member, whether or not they replied.
+  // The chase list: every expected member, whether or not they replied.
   // Returning only the answers would push "who has not replied?" into a
   // client-side diff against a separately fetched roster, two requests that
   // can disagree.
@@ -5052,10 +5096,11 @@ const overrides = [
       return hidden;
     }
 
-    // Answerable means holding attendance.respond through a role, as in the
-    // real chase list. The register only says where somebody plays.
+    // Expected means takesPart, as in the real chase list; somebody switched
+    // off who answered is listed with the answer. The register only says
+    // where somebody plays.
     const rows: ChaseListEntryResource[] = members
-      .filter(answersEvents)
+      .filter((member) => onListFor(event.id, member))
       .sort(
         (a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName),
       )
@@ -5178,7 +5223,7 @@ const overrides = [
       return conflict("cannot_record_for_self", "Answer for yourself from the planning");
     }
 
-    if (!answersEvents(member)) {
+    if (!mayAnswer(member)) {
       return notAnswerable();
     }
 

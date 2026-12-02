@@ -34,6 +34,9 @@ class EventResource extends JsonResource
     /** Request-attribute key the controller and this Resource share for the denominator. */
     public const ANSWERABLE_COUNT = 'answerableCount';
 
+    /** The count EventController adds for answers from members switched off. */
+    public const ANSWERED_UNEXPECTED = 'answered_unexpected_count';
+
     /** The exists-subselect EventController adds for the caller's own booking. */
     public const MY_REGISTRATION = 'my_registration_exists';
 
@@ -67,19 +70,17 @@ class EventResource extends JsonResource
             /** Whether the event may be shown to people outside the band. */
             'isPublic' => $this->is_public,
             /**
-             * How many answerable members have replied, or null when the
-             * caller may not see answers.
+             * How many people on the event's attendance list have replied,
+             * or null when the caller may not see answers.
              */
             'answeredCount' => $this->countOrNull($request, 'answered_count'),
             /**
-             * How many members are answerable at all: the denominator of the
-             * fraction. Null when the caller may not see answers.
+             * How many people are on the event's attendance list: every
+             * member expected to answer, plus anybody not expected who
+             * answered anyway. The denominator of the fraction, so never
+             * below `answeredCount`. Null when the caller may not see answers.
              */
-            'answerableCount' => ! $this->maySeeAnswers($request)
-                ? null
-                : ($request->attributes->get(self::ANSWERABLE_COUNT) === null
-                    ? null
-                    : (int) $request->attributes->get(self::ANSWERABLE_COUNT)),
+            'answerableCount' => $this->answerableCount($request),
             /**
              * How many people are booked: the sum of the quantities, so
              * "3 x adulte, 1 x enfant" counts as four. Null when the caller
@@ -199,6 +200,25 @@ class EventResource extends JsonResource
         return $this->maySeeAnswers($request)
             ? (int) $this->getAttributes()[$attribute]
             : null;
+    }
+
+    /**
+     * The denominator: the expected members the controller counted once for
+     * the whole list, plus this event's answers from members switched off,
+     * who are on its chase list too (ADR 0051).
+     *
+     * Null under the same two guards as countOrNull(), the attribute's own
+     * absence standing in for Guard A.
+     */
+    private function answerableCount(Request $request): ?int
+    {
+        $expected = $request->attributes->get(self::ANSWERABLE_COUNT);
+
+        if ($expected === null || ! $this->maySeeAnswers($request)) {
+            return null;
+        }
+
+        return (int) $expected + ($this->countOrNull($request, self::ANSWERED_UNEXPECTED) ?? 0);
     }
 
     /**
