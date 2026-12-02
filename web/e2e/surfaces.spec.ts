@@ -67,7 +67,10 @@ function panelsOnPage(page: Page): Promise<{ panels: Panel[]; pageOverflows: boo
 const VISITS: Array<{ user: string | null; paths: string[] }> = [
   { user: null, paths: ["/", "/contact", "/events/7/book", "/login"] },
   { user: "demo.player", paths: ["/events/4/book"] },
-  { user: "demo.direction", paths: ["/events", "/members", "/roles", "/registers", "/event-tags"] },
+  {
+    user: "demo.direction",
+    paths: ["/events", "/members", "/roles", "/registers", "/teams", "/event-tags"],
+  },
 ];
 
 for (const width of [375, 1280]) {
