@@ -4,7 +4,7 @@ import { http } from "msw";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import { type Locale } from "../i18n/locale";
-import { setMemberRoles, setMockUser } from "../mocks/handlers";
+import { addMockTeam, setMemberRoles, setMockUser } from "../mocks/handlers";
 import { server } from "../mocks/node";
 import { renderWithSession } from "../test/renderWithSession";
 import { Members } from "./Members";
@@ -95,6 +95,29 @@ test("shows each person's register, and says plainly when they are in none", asy
   // Dominique organises and does not play, so there is no register. A blank
   // line reads as missing data; this is a fact about them.
   expect(rowFor("Direction")).toHaveTextContent("Pupitre : Aucun pupitre");
+});
+
+test("shows a person's équipes after the register, and no équipes line for the others", async () => {
+  await renderRoster();
+
+  // Perrine plays the bells and makes masks: a register and an équipe at once.
+  expect(rowFor("Player")).toHaveTextContent("Pupitre : ClochesÉquipes : Maquillage");
+  expect(rowFor("Direction")).not.toHaveTextContent("Équipes");
+});
+
+test("puts a person in several équipes from the form, beside their register", async () => {
+  const user = userEvent.setup();
+  addMockTeam("Costumes");
+  await renderRoster();
+
+  const form = await openEditFor("Perrine Player");
+  const teams = within(form).getByRole("group", { name: "Équipes" });
+  expect(within(teams).getByRole("checkbox", { name: "Maquillage" })).toBeChecked();
+  await user.click(within(teams).getByRole("checkbox", { name: "Costumes" }));
+  await user.click(within(form).getByRole("button", { name: "Enregistrer" }));
+
+  await waitFor(() => expect(rowFor("Player")).toHaveTextContent("Équipes : Maquillage, Costumes"));
+  expect(rowFor("Player")).toHaveTextContent("Pupitre : Cloches");
 });
 
 test("shows roles by their French label, never the key or the permissions", async () => {

@@ -16,6 +16,7 @@ Code names stay English (`events`, `registers`) and are not covered here.
 | A member's answer to an event                | une réponse     | eine Rückmeldung | Attendance                                                      |
 | A visitor's booking for an event             | une inscription | eine Anmeldung   | Guest lists, booking form                                       |
 | A musical section                            | un pupitre      | ein Register     | `/registers`, member cards                                      |
+| What somebody does besides playing           | une équipe      | ein Team         | `/teams`, member form and cards                                 |
 | The committee                                | le comité       | der Vorstand     | Nav label, `/committee`                                         |
 | A label on an event                          | une catégorie   | eine Kategorie   | `/event-tags`, filters                                          |
 

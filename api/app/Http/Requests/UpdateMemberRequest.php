@@ -64,6 +64,9 @@ class UpdateMemberRequest extends FormRequest
             'committeeFunctionId' => ['sometimes', 'nullable', 'integer', 'exists:committee_functions,id'],
             /** The register this member instructs, if any. Send `null` to clear it. */
             'instructorOfSectionId' => ['sometimes', 'nullable', 'integer', 'exists:sections,id'],
+            /** Every équipe the member is in, from `GET /api/v1/teams`: the whole set, replacing the old one. Send `[]` to take them out of all of them. */
+            'teamIds' => ['sometimes', 'array'],
+            'teamIds.*' => ['integer', 'exists:teams,id'],
             /** Whether the member's name may appear on the public site. */
             'publicVisible' => ['sometimes', 'boolean'],
             /** Whether events expect an answer from the member. False takes them off every attendance list until they answer themselves; they may still answer. */

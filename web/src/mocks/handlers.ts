@@ -42,6 +42,9 @@ import type {
   StoreHistoryEntryRequest,
   StoreEventTagRequest,
   StoreSectionRequest,
+  ReorderTeamsRequest,
+  StoreTeamRequest,
+  TeamResource,
 } from "../api/generated/model";
 
 /**
@@ -483,6 +486,59 @@ function refuseSectionBody(body: StoreSectionRequest, self: number | null) {
         { field: "name", reason: "already_taken" },
       ])
     : null;
+}
+
+/**
+ * The équipes. The real database starts with none, since the committee
+ * creates them; this one is here so the roster and /teams show a player who
+ * also makes masks.
+ */
+function initialTeams(): TeamResource[] {
+  return [{ id: 1, name: "Maquillage", nameDe: null, sortOrder: 1 }];
+}
+
+/** Mutable, for the équipe editor; always kept in display order. */
+let teams: TeamResource[] = initialTeams();
+
+/** An équipe as the list and the single read answer it: with how many are in it. */
+function teamRead(team: TeamResource): TeamResource {
+  return {
+    ...team,
+    memberCount: members.filter((member) => member.teamIds.includes(team.id)).length,
+  };
+}
+
+/** The tag, over the équipe alone, as EntityTag's is: the count moves with the roster. */
+function teamTag(team: TeamResource): string {
+  return mockEntityTag({
+    id: team.id,
+    name: team.name,
+    nameDe: team.nameDe,
+    sortOrder: team.sortOrder,
+  });
+}
+
+function refuseTeamBody(body: StoreTeamRequest, self: number | null) {
+  const name = body.name?.trim() ?? "";
+  if (name === "") {
+    return problem(400, "validation_failed", "Invalid form submission", [
+      { field: "name", reason: "required" },
+    ]);
+  }
+  // Case-insensitive, as MariaDB's collation makes the real unique index.
+  const taken = teams.some(
+    (team) => team.id !== self && team.name.toLowerCase() === name.toLowerCase(),
+  );
+  return taken
+    ? problem(400, "validation_failed", "Invalid form submission", [
+        { field: "name", reason: "already_taken" },
+      ])
+    : null;
+}
+
+/** A member's équipes as MemberResource sends them: each once, ascending by id. */
+function teamIdsOf(ids: readonly number[] | undefined): number[] {
+  return [...new Set(ids ?? [])].sort((a, b) => a - b);
 }
 
 /**
@@ -939,6 +995,7 @@ function initialMembers(): MemberResource[] {
       publicVisible: true,
       takesPart: false,
       roleIds: [1, 3],
+      teamIds: [],
     },
     {
       id: 2,
@@ -954,6 +1011,8 @@ function initialMembers(): MemberResource[] {
       publicVisible: true,
       takesPart: true,
       roleIds: [3],
+      // Plays the bells and makes masks: a register and an équipe at once.
+      teamIds: [1],
     },
     {
       // Plays and organises: the case an either/or role model breaks.
@@ -979,6 +1038,7 @@ function initialMembers(): MemberResource[] {
       publicVisible: true,
       takesPart: true,
       roleIds: [1, 3],
+      teamIds: [],
     },
     {
       id: 4,
@@ -997,6 +1057,7 @@ function initialMembers(): MemberResource[] {
       publicVisible: true,
       takesPart: true,
       roleIds: [2, 3],
+      teamIds: [],
     },
     {
       // Their parent uses the login on their behalf, so the account is used
@@ -1015,6 +1076,7 @@ function initialMembers(): MemberResource[] {
       publicVisible: true,
       takesPart: true,
       roleIds: [3],
+      teamIds: [],
     },
   ];
 }
@@ -1063,6 +1125,17 @@ export function setMemberVisibility(id: number, visible: boolean): void {
  */
 export function setSectionNameDe(id: number, nameDe: string | null): void {
   sections = sections.map((section) => (section.id === id ? { ...section, nameDe } : section));
+}
+
+/**
+ * Test seam: add an équipe after the others, as the équipe editor would, so
+ * a test can tick a second one on the member form without driving /teams.
+ */
+export function addMockTeam(name: string, nameDe: string | null = null): number {
+  const id = Math.max(0, ...teams.map((team) => team.id)) + 1;
+  const sortOrder = Math.max(0, ...teams.map((team) => team.sortOrder)) + 1;
+  teams = [...teams, { id, name, nameDe, sortOrder }];
+  return id;
 }
 
 /**
@@ -1116,6 +1189,7 @@ function mockE164(phone: string): string | null {
 
 function resetRoster(): void {
   sections = initialSections();
+  teams = initialTeams();
   members = initialMembers();
   nextMemberId = 6;
 }
@@ -3906,6 +3980,120 @@ const overrides = [
     return HttpResponse.json({ ok: true });
   }),
 
+  // The équipes, kept like the registers by the same permission. A delete
+  // is never refused: it takes the équipe off its members, as the cascade
+  // on member_team does.
+  http.get(
+    "/api/v1/teams",
+    ({ request }) => refuseWithoutMembersManage() ?? collection(teams.map(teamRead), request),
+  ),
+
+  http.post("/api/v1/teams", async ({ request }) => {
+    const refusal = refuseWithoutMembersManage();
+    if (refusal) {
+      return refusal;
+    }
+    const body = (await request.json()) as StoreTeamRequest;
+    const invalid = refuseTeamBody(body, null);
+    if (invalid) {
+      return invalid;
+    }
+    const created: TeamResource = {
+      id: Math.max(0, ...teams.map((team) => team.id)) + 1,
+      name: body.name.trim(),
+      nameDe: body.nameDe?.trim() ? body.nameDe.trim() : null,
+      sortOrder: Math.max(0, ...teams.map((team) => team.sortOrder)) + 1,
+    };
+    teams = [...teams, created];
+    return HttpResponse.json(teamRead(created), { status: 201 });
+  }),
+
+  // Before /api/v1/teams/:id, so `order` is never read as an id.
+  http.put("/api/v1/teams/order", async ({ request }) => {
+    const refusal = refuseWithoutMembersManage();
+    if (refusal) {
+      return refusal;
+    }
+    const { teamIds } = (await request.json()) as ReorderTeamsRequest;
+    const known = teams.map((team) => team.id);
+    const exact =
+      teamIds.length === known.length &&
+      new Set(teamIds).size === teamIds.length &&
+      teamIds.every((id) => known.includes(id));
+    if (!exact) {
+      return problem(
+        409,
+        "teams_changed",
+        "The list does not name every équipe exactly once. Read it again.",
+      );
+    }
+    teams = teamIds.map((id, position) => ({
+      ...teams.find((team) => team.id === id)!,
+      sortOrder: position + 1,
+    }));
+    return collection(teams.map(teamRead), request);
+  }),
+
+  http.get("/api/v1/teams/:id", ({ params }) => {
+    const refusal = refuseWithoutMembersManage();
+    if (refusal) {
+      return refusal;
+    }
+    const found = teams.find((team) => team.id === Number(params.id));
+    return found
+      ? HttpResponse.json(teamRead(found), { headers: { ETag: teamTag(found) } })
+      : notFound();
+  }),
+
+  http.patch("/api/v1/teams/:id", async ({ request, params }) => {
+    const refusal = refuseWithoutMembersManage();
+    if (refusal) {
+      return refusal;
+    }
+    const existing = teams.find((team) => team.id === Number(params.id));
+    if (!existing) {
+      return notFound();
+    }
+    const stale = refuseWithoutIfMatch(request, teamTag(existing));
+    if (stale) {
+      return stale;
+    }
+    const body = (await request.json()) as StoreTeamRequest;
+    const invalid = refuseTeamBody(body, existing.id);
+    if (invalid) {
+      return invalid;
+    }
+    const updated: TeamResource = {
+      ...existing,
+      name: body.name.trim(),
+      nameDe: body.nameDe?.trim() ? body.nameDe.trim() : null,
+    };
+    teams = teams.map((team) => (team.id === updated.id ? updated : team));
+    return HttpResponse.json(teamRead(updated), { headers: { ETag: teamTag(updated) } });
+  }),
+
+  http.delete("/api/v1/teams/:id", ({ request, params }) => {
+    const refusal = refuseWithoutMembersManage();
+    if (refusal) {
+      return refusal;
+    }
+    const existing = teams.find((team) => team.id === Number(params.id));
+    if (!existing) {
+      return notFound();
+    }
+    const stale = refuseWithoutIfMatch(request, teamTag(existing));
+    if (stale) {
+      return stale;
+    }
+    teams = teams.filter((team) => team.id !== existing.id);
+    members = members.map((member) =>
+      member.teamIds.includes(existing.id)
+        ? { ...member, teamIds: member.teamIds.filter((id) => id !== existing.id) }
+        : member,
+    );
+    return HttpResponse.json({ ok: true });
+  }),
+
   // Either permission reads the list, as on the real route: the roster form
   // assigns roles, the role editor shapes them.
   http.get("/api/v1/roles", ({ request }) =>
@@ -4114,6 +4302,7 @@ const overrides = [
       // The baseline `member` role of ROLES: a register grants nothing by
       // itself.
       roleIds: [3],
+      teamIds: teamIdsOf(body.teamIds),
     };
     members.push(member);
     return HttpResponse.json({ member, generatedPassword: GENERATED_PASSWORD }, { status: 201 });
@@ -4152,6 +4341,7 @@ const overrides = [
       "instructorOfSectionId",
       "publicVisible",
       "takesPart",
+      "teamIds",
     ] as const;
     const updated = { ...existing };
     for (const field of editable) {
@@ -4164,6 +4354,7 @@ const overrides = [
     }
     // Derived from section_id in the real Resource, so recomputed here.
     updated.sectionName = sectionOf(updated.sectionId);
+    updated.teamIds = teamIdsOf(updated.teamIds);
     members[index] = updated;
     // The tag of what the write just produced, so a second edit needs no read
     // in between: Members.tsx chains the roles call onto it.

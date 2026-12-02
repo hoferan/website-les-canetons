@@ -379,6 +379,10 @@ import type {
   SectionIndex200,
   SectionReorder200,
   SectionResource,
+  TeamDestroy200,
+  TeamIndex200,
+  TeamReorder200,
+  TeamResource,
   WebsiteExport200,
   WebsiteImport200,
 } from "./model";
@@ -1942,6 +1946,77 @@ export const getSectionDestroyResponseMock = (
   overrideResponse: Partial<Extract<SectionDestroy200, object>> = {},
 ): SectionDestroy200 => ({ ok: faker.datatype.boolean(), ...overrideResponse });
 
+export const getTeamIndexResponseMock = (
+  overrideResponse: Partial<Extract<TeamIndex200, object>> = {},
+): TeamIndex200 => ({
+  data: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    id: faker.number.int(),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    nameDe: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    sortOrder: faker.number.int(),
+    memberCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  })),
+  meta: { total: faker.number.int(), limit: faker.number.int(), offset: faker.number.int() },
+  ...overrideResponse,
+});
+
+export const getTeamStoreResponseMock = (
+  overrideResponse: Partial<Extract<TeamResource, object>> = {},
+): TeamResource => ({
+  id: faker.number.int(),
+  name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  nameDe: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+  sortOrder: faker.number.int(),
+  memberCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  ...overrideResponse,
+});
+
+export const getTeamReorderResponseMock = (
+  overrideResponse: Partial<Extract<TeamReorder200, object>> = {},
+): TeamReorder200 => ({
+  data: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    id: faker.number.int(),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    nameDe: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    sortOrder: faker.number.int(),
+    memberCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  })),
+  meta: { total: faker.number.int(), limit: faker.number.int(), offset: faker.number.int() },
+  ...overrideResponse,
+});
+
+export const getTeamShowResponseMock = (
+  overrideResponse: Partial<Extract<TeamResource, object>> = {},
+): TeamResource => ({
+  id: faker.number.int(),
+  name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  nameDe: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+  sortOrder: faker.number.int(),
+  memberCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  ...overrideResponse,
+});
+
+export const getTeamUpdateResponseMock = (
+  overrideResponse: Partial<Extract<TeamResource, object>> = {},
+): TeamResource => ({
+  id: faker.number.int(),
+  name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  nameDe: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+  sortOrder: faker.number.int(),
+  memberCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  ...overrideResponse,
+});
+
+export const getTeamDestroyResponseMock = (
+  overrideResponse: Partial<Extract<TeamDestroy200, object>> = {},
+): TeamDestroy200 => ({ ok: faker.datatype.boolean(), ...overrideResponse });
+
 export const getCommitteeFunctionIndexResponseMock = (
   overrideResponse: Partial<Extract<CommitteeFunctionIndex200, object>> = {},
 ): CommitteeFunctionIndex200 => ({
@@ -1979,6 +2054,9 @@ export const getMemberIndexResponseMock = (
     roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
       () => faker.number.int(),
     ),
+    teamIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => faker.number.int(),
+    ),
   })),
   meta: { total: faker.number.int(), limit: faker.number.int(), offset: faker.number.int() },
   ...overrideResponse,
@@ -2007,6 +2085,9 @@ export const getMemberStoreResponseMock = (
     publicVisible: faker.datatype.boolean(),
     takesPart: faker.datatype.boolean(),
     roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => faker.number.int(),
+    ),
+    teamIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
       () => faker.number.int(),
     ),
   },
@@ -2038,6 +2119,9 @@ export const getMemberShowResponseMock = (
   roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
     faker.number.int(),
   ),
+  teamIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+    faker.number.int(),
+  ),
   ...overrideResponse,
 });
 
@@ -2063,6 +2147,9 @@ export const getMemberUpdateResponseMock = (
   publicVisible: faker.datatype.boolean(),
   takesPart: faker.datatype.boolean(),
   roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+    faker.number.int(),
+  ),
+  teamIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
     faker.number.int(),
   ),
   ...overrideResponse,
@@ -2099,6 +2186,9 @@ export const getMemberRoleReplaceResponseMock = (
     publicVisible: faker.datatype.boolean(),
     takesPart: faker.datatype.boolean(),
     roleIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => faker.number.int(),
+    ),
+    teamIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
       () => faker.number.int(),
     ),
   },
@@ -4098,6 +4188,150 @@ export const getSectionDestroyMockHandler = (
   );
 };
 
+export const getTeamIndexMockHandler = (
+  overrideResponse?:
+    | TeamIndex200
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<TeamIndex200> | TeamIndex200),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "/api/v1/teams",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getTeamIndexResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getTeamStoreMockHandler = (
+  overrideResponse?:
+    | TeamResource
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<TeamResource> | TeamResource),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "/api/v1/teams",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getTeamStoreResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getTeamReorderMockHandler = (
+  overrideResponse?:
+    | TeamReorder200
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<TeamReorder200> | TeamReorder200),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "/api/v1/teams/order",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getTeamReorderResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getTeamShowMockHandler = (
+  overrideResponse?:
+    | TeamResource
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<TeamResource> | TeamResource),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "/api/v1/teams/:team",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getTeamShowResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getTeamUpdateMockHandler = (
+  overrideResponse?:
+    | TeamResource
+    | ((
+        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+      ) => Promise<TeamResource> | TeamResource),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch(
+    "/api/v1/teams/:team",
+    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getTeamUpdateResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getTeamDestroyMockHandler = (
+  overrideResponse?:
+    | TeamDestroy200
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<TeamDestroy200> | TeamDestroy200),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "/api/v1/teams/:team",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getTeamDestroyResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getCommitteeFunctionIndexMockHandler = (
   overrideResponse?:
     | CommitteeFunctionIndex200
@@ -5014,6 +5248,12 @@ export const getLesCanetonsAPIMock = () => [
   getSectionShowMockHandler(),
   getSectionUpdateMockHandler(),
   getSectionDestroyMockHandler(),
+  getTeamIndexMockHandler(),
+  getTeamStoreMockHandler(),
+  getTeamReorderMockHandler(),
+  getTeamShowMockHandler(),
+  getTeamUpdateMockHandler(),
+  getTeamDestroyMockHandler(),
   getCommitteeFunctionIndexMockHandler(),
   getMemberIndexMockHandler(),
   getMemberStoreMockHandler(),

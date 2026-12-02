@@ -1,5 +1,6 @@
 import {
   Calendar,
+  Drama,
   Drum,
   Globe,
   Images,
@@ -65,6 +66,7 @@ const TOOLS: Array<{
   { to: "/inbox", labelKey: "nav.inbox", permission: INBOX_PERMISSIONS, icon: Inbox },
   { to: "/media", labelKey: "nav.media", permission: "images.manage", icon: Images },
   { to: "/registers", labelKey: "nav.registers", permission: "members.manage", icon: Drum },
+  { to: "/teams", labelKey: "nav.teams", permission: "members.manage", icon: Drama },
   { to: "/roles", labelKey: "nav.roles", permission: "roles.manage", icon: ShieldCheck },
   {
     to: "/website",

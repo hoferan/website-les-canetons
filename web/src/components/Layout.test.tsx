@@ -197,6 +197,7 @@ test("the desktop menu names who is logged in, then the account, the committee's
     "Boîte de réception2",
     "Médias",
     "Pupitres",
+    "Équipes",
     "Rôles",
     "Site web",
     "Déconnexion",
@@ -258,6 +259,7 @@ test("the phone layer puts the member's screens first and the account last", asy
     "/inbox",
     "/media",
     "/registers",
+    "/teams",
     "/roles",
     "/website",
   ]);

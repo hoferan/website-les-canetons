@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Models\Member;
 use App\Models\Role;
 use App\Models\Section;
+use App\Models\Team;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -146,6 +147,14 @@ class MemberFactory extends Factory
         return $this->state(fn (): array => [
             'section_id' => ($section instanceof Section ? $section : Section::where('name', $section)->sole())->id,
         ]);
+    }
+
+    /** In these équipes, besides whatever register the member plays in. */
+    public function inTeams(Team ...$teams): static
+    {
+        return $this->afterCreating(function (Member $member) use ($teams): void {
+            $member->teams()->attach(array_map(fn (Team $team): int => $team->id, $teams));
+        });
     }
 
     /** The state every committee-issued password leaves behind. */

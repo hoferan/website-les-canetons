@@ -105,6 +105,17 @@ class Member extends Authenticatable
         return $this->belongsToMany(Role::class, 'member_roles');
     }
 
+    /**
+     * The équipes this person is in, such as the mask makers. They describe
+     * what somebody does and grant nothing (ADR 0051).
+     *
+     * @return BelongsToMany<Team, $this>
+     */
+    public function teams(): BelongsToMany
+    {
+        return $this->belongsToMany(Team::class, 'member_team');
+    }
+
     /** @return Collection<int, Permission> */
     public function permissions(): Collection
     {

@@ -448,6 +448,7 @@ import type {
   RegistrationStore409,
   RenameRoleRequest,
   ReorderSectionsRequest,
+  ReorderTeamsRequest,
   ReplaceImageFileRequest,
   ReplaceMemberRolesRequest,
   ReplaceRegistrationOptionsRequest,
@@ -478,6 +479,13 @@ import type {
   StoreRegistrationRequest,
   StoreRoleRequest,
   StoreSectionRequest,
+  StoreTeamRequest,
+  TeamDestroy200,
+  TeamIndex200,
+  TeamIndexParams,
+  TeamReorder200,
+  TeamReorder409,
+  TeamResource,
   UpdateBlockRequest,
   UpdateEventRequest,
   UpdateImageRequest,
@@ -9940,6 +9948,1053 @@ export const useSectionDestroy = <
   return useMutation(getSectionDestroyMutationOptions(options), queryClient);
 };
 
+export type teamIndexResponse200 = {
+  data: TeamIndex200;
+  status: 200;
+};
+
+export type teamIndexResponse401 = {
+  data: Problem401Response;
+  status: 401;
+};
+
+export type teamIndexResponse403 = {
+  data: Problem403Response;
+  status: 403;
+};
+
+export type teamIndexResponse503 = {
+  data: Problem503Response;
+  status: 503;
+};
+
+export type teamIndexResponseSuccess = teamIndexResponse200 & {
+  headers: Headers;
+};
+export type teamIndexResponseError = (
+  teamIndexResponse401 | teamIndexResponse403 | teamIndexResponse503
+) & {
+  headers: Headers;
+};
+
+export type teamIndexResponse = teamIndexResponseSuccess | teamIndexResponseError;
+
+export const getTeamIndexUrl = (params?: TeamIndexParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/teams?${stringifiedParams}` : `/teams`;
+};
+
+/**
+ * Requires `members.manage`. The roster form reads it to offer the
+ * équipes, and the équipe editor to list them.
+ *
+ * Returns every équipe with its names, in the order the committee has
+ * set, and how many members are in each. An équipe describes what people
+ * do, such as making masks; it grants nothing.
+ * @summary List the équipes
+ */
+export const teamIndex = async (
+  params?: TeamIndexParams,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<teamIndexResponse> => {
+  return customFetch<teamIndexResponse>(getTeamIndexUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getTeamIndexQueryKey = (params?: TeamIndexParams) => {
+  return [`/teams`, ...(params ? [params] : [])] as const;
+};
+
+export const getTeamIndexQueryOptions = <
+  TData = Awaited<ReturnType<typeof teamIndex>>,
+  TError = Problem401Response | Problem403Response | Problem503Response,
+>(
+  params?: TeamIndexParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamIndex>>, TError, TData>>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getTeamIndexQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof teamIndex>>> = ({ signal }) =>
+    teamIndex(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof teamIndex>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type TeamIndexQueryResult = NonNullable<Awaited<ReturnType<typeof teamIndex>>>;
+export type TeamIndexQueryError = Problem401Response | Problem403Response | Problem503Response;
+
+export function useTeamIndex<
+  TData = Awaited<ReturnType<typeof teamIndex>>,
+  TError = Problem401Response | Problem403Response | Problem503Response,
+>(
+  params: undefined | TeamIndexParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamIndex>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamIndex>>,
+          TError,
+          Awaited<ReturnType<typeof teamIndex>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useTeamIndex<
+  TData = Awaited<ReturnType<typeof teamIndex>>,
+  TError = Problem401Response | Problem403Response | Problem503Response,
+>(
+  params?: TeamIndexParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamIndex>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamIndex>>,
+          TError,
+          Awaited<ReturnType<typeof teamIndex>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useTeamIndex<
+  TData = Awaited<ReturnType<typeof teamIndex>>,
+  TError = Problem401Response | Problem403Response | Problem503Response,
+>(
+  params?: TeamIndexParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamIndex>>, TError, TData>>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary List the équipes
+ */
+
+export function useTeamIndex<
+  TData = Awaited<ReturnType<typeof teamIndex>>,
+  TError = Problem401Response | Problem403Response | Problem503Response,
+>(
+  params?: TeamIndexParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamIndex>>, TError, TData>>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getTeamIndexQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type teamStoreResponse201 = {
+  data: TeamResource;
+  status: 201;
+};
+
+export type teamStoreResponse400 = {
+  data: Problem400Response;
+  status: 400;
+};
+
+export type teamStoreResponse401 = {
+  data: Problem401Response;
+  status: 401;
+};
+
+export type teamStoreResponse403 = {
+  data: Problem403Response;
+  status: 403;
+};
+
+export type teamStoreResponse419 = {
+  data: Problem419Response;
+  status: 419;
+};
+
+export type teamStoreResponse503 = {
+  data: Problem503Response;
+  status: 503;
+};
+
+export type teamStoreResponseSuccess = teamStoreResponse201 & {
+  headers: Headers;
+};
+export type teamStoreResponseError = (
+  | teamStoreResponse400
+  | teamStoreResponse401
+  | teamStoreResponse403
+  | teamStoreResponse419
+  | teamStoreResponse503
+) & {
+  headers: Headers;
+};
+
+export type teamStoreResponse = teamStoreResponseSuccess | teamStoreResponseError;
+
+export const getTeamStoreUrl = () => {
+  return `/teams`;
+};
+
+/**
+ * Requires `members.manage`. The new équipe goes last on the roster form.
+ * Answers `201` with it.
+ * @summary Create an équipe
+ */
+export const teamStore = async (
+  storeTeamRequest: StoreTeamRequest,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<teamStoreResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return customFetch<teamStoreResponse>(getTeamStoreUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(storeTeamRequest),
+  });
+};
+
+export const getTeamStoreMutationKey = () => ["teamStore"] as const;
+
+export const getTeamStoreMutationOptions = <
+  TError =
+    | Problem400Response
+    | Problem401Response
+    | Problem403Response
+    | Problem419Response
+    | Problem503Response,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof teamStore>>,
+    TError,
+    TeamStoreMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof teamStore>>,
+  TError,
+  TeamStoreMutationVariables,
+  TContext
+> => {
+  const mutationKey = getTeamStoreMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof teamStore>>,
+    TeamStoreMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return teamStore(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TeamStoreMutationResult = NonNullable<Awaited<ReturnType<typeof teamStore>>>;
+export type TeamStoreMutationBody = StoreTeamRequest;
+export type TeamStoreMutationError =
+  | Problem400Response
+  | Problem401Response
+  | Problem403Response
+  | Problem419Response
+  | Problem503Response;
+export type TeamStoreMutationVariables = { data: StoreTeamRequest };
+
+/**
+ * @summary Create an équipe
+ */
+export const useTeamStore = <
+  TError =
+    | Problem400Response
+    | Problem401Response
+    | Problem403Response
+    | Problem419Response
+    | Problem503Response,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof teamStore>>,
+      TError,
+      TeamStoreMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof teamStore>>,
+  TError,
+  TeamStoreMutationVariables,
+  TContext
+> => {
+  return useMutation(getTeamStoreMutationOptions(options), queryClient);
+};
+
+export type teamReorderResponse200 = {
+  data: TeamReorder200;
+  status: 200;
+};
+
+export type teamReorderResponse400 = {
+  data: Problem400Response;
+  status: 400;
+};
+
+export type teamReorderResponse401 = {
+  data: Problem401Response;
+  status: 401;
+};
+
+export type teamReorderResponse403 = {
+  data: Problem403Response;
+  status: 403;
+};
+
+export type teamReorderResponse409 = {
+  data: TeamReorder409;
+  status: 409;
+};
+
+export type teamReorderResponse419 = {
+  data: Problem419Response;
+  status: 419;
+};
+
+export type teamReorderResponse503 = {
+  data: Problem503Response;
+  status: 503;
+};
+
+export type teamReorderResponseSuccess = teamReorderResponse200 & {
+  headers: Headers;
+};
+export type teamReorderResponseError = (
+  | teamReorderResponse400
+  | teamReorderResponse401
+  | teamReorderResponse403
+  | teamReorderResponse409
+  | teamReorderResponse419
+  | teamReorderResponse503
+) & {
+  headers: Headers;
+};
+
+export type teamReorderResponse = teamReorderResponseSuccess | teamReorderResponseError;
+
+export const getTeamReorderUrl = () => {
+  return `/teams/order`;
+};
+
+/**
+ * Requires `members.manage`. Takes every équipe's id, first to last; the
+ * roster form follows it. Refuses with `409 teams_changed` when the list
+ * does not name every équipe exactly once, which means somebody added or
+ * deleted one meanwhile: read the list again.
+ *
+ * No `If-Match`, for the reason the register order has none: the body is
+ * the whole order.
+ * @summary Put the équipes in a new order
+ */
+export const teamReorder = async (
+  reorderTeamsRequest: ReorderTeamsRequest,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<teamReorderResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return customFetch<teamReorderResponse>(getTeamReorderUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(reorderTeamsRequest),
+  });
+};
+
+export const getTeamReorderMutationKey = () => ["teamReorder"] as const;
+
+export const getTeamReorderMutationOptions = <
+  TError =
+    | Problem400Response
+    | Problem401Response
+    | Problem403Response
+    | TeamReorder409
+    | Problem419Response
+    | Problem503Response,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof teamReorder>>,
+    TError,
+    TeamReorderMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof teamReorder>>,
+  TError,
+  TeamReorderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getTeamReorderMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof teamReorder>>,
+    TeamReorderMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return teamReorder(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TeamReorderMutationResult = NonNullable<Awaited<ReturnType<typeof teamReorder>>>;
+export type TeamReorderMutationBody = ReorderTeamsRequest;
+export type TeamReorderMutationError =
+  | Problem400Response
+  | Problem401Response
+  | Problem403Response
+  | TeamReorder409
+  | Problem419Response
+  | Problem503Response;
+export type TeamReorderMutationVariables = { data: ReorderTeamsRequest };
+
+/**
+ * @summary Put the équipes in a new order
+ */
+export const useTeamReorder = <
+  TError =
+    | Problem400Response
+    | Problem401Response
+    | Problem403Response
+    | TeamReorder409
+    | Problem419Response
+    | Problem503Response,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof teamReorder>>,
+      TError,
+      TeamReorderMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof teamReorder>>,
+  TError,
+  TeamReorderMutationVariables,
+  TContext
+> => {
+  return useMutation(getTeamReorderMutationOptions(options), queryClient);
+};
+
+export type teamShowResponse200 = {
+  data: TeamResource;
+  status: 200;
+};
+
+export type teamShowResponse401 = {
+  data: Problem401Response;
+  status: 401;
+};
+
+export type teamShowResponse403 = {
+  data: Problem403Response;
+  status: 403;
+};
+
+export type teamShowResponse404 = {
+  data: Problem404Response;
+  status: 404;
+};
+
+export type teamShowResponse503 = {
+  data: Problem503Response;
+  status: 503;
+};
+
+export type teamShowResponseSuccess = teamShowResponse200 & {
+  headers: Headers;
+};
+export type teamShowResponseError = (
+  teamShowResponse401 | teamShowResponse403 | teamShowResponse404 | teamShowResponse503
+) & {
+  headers: Headers;
+};
+
+export type teamShowResponse = teamShowResponseSuccess | teamShowResponseError;
+
+export const getTeamShowUrl = (team: number) => {
+  return `/teams/${team}`;
+};
+
+/**
+ * Requires `members.manage`. Quote the `ETag` it returns in the
+ * `If-Match` header of a rename or a delete.
+ * @summary Read one équipe
+ */
+export const teamShow = async (
+  team: number,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<teamShowResponse> => {
+  return customFetch<teamShowResponse>(getTeamShowUrl(team), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getTeamShowQueryKey = (team: number) => {
+  return [`/teams/${team}`] as const;
+};
+
+export const getTeamShowQueryOptions = <
+  TData = Awaited<ReturnType<typeof teamShow>>,
+  TError = Problem401Response | Problem403Response | Problem404Response | Problem503Response,
+>(
+  team: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamShow>>, TError, TData>>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getTeamShowQueryKey(team);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof teamShow>>> = ({ signal }) =>
+    teamShow(team, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: team !== null && team !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof teamShow>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type TeamShowQueryResult = NonNullable<Awaited<ReturnType<typeof teamShow>>>;
+export type TeamShowQueryError =
+  Problem401Response | Problem403Response | Problem404Response | Problem503Response;
+
+export function useTeamShow<
+  TData = Awaited<ReturnType<typeof teamShow>>,
+  TError = Problem401Response | Problem403Response | Problem404Response | Problem503Response,
+>(
+  team: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamShow>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamShow>>,
+          TError,
+          Awaited<ReturnType<typeof teamShow>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useTeamShow<
+  TData = Awaited<ReturnType<typeof teamShow>>,
+  TError = Problem401Response | Problem403Response | Problem404Response | Problem503Response,
+>(
+  team: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamShow>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamShow>>,
+          TError,
+          Awaited<ReturnType<typeof teamShow>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useTeamShow<
+  TData = Awaited<ReturnType<typeof teamShow>>,
+  TError = Problem401Response | Problem403Response | Problem404Response | Problem503Response,
+>(
+  team: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamShow>>, TError, TData>>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read one équipe
+ */
+
+export function useTeamShow<
+  TData = Awaited<ReturnType<typeof teamShow>>,
+  TError = Problem401Response | Problem403Response | Problem404Response | Problem503Response,
+>(
+  team: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof teamShow>>, TError, TData>>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getTeamShowQueryOptions(team, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type teamUpdateResponse200 = {
+  data: TeamResource;
+  status: 200;
+};
+
+export type teamUpdateResponse400 = {
+  data: Problem400Response;
+  status: 400;
+};
+
+export type teamUpdateResponse401 = {
+  data: Problem401Response;
+  status: 401;
+};
+
+export type teamUpdateResponse403 = {
+  data: Problem403Response;
+  status: 403;
+};
+
+export type teamUpdateResponse404 = {
+  data: Problem404Response;
+  status: 404;
+};
+
+export type teamUpdateResponse412 = {
+  data: Problem412Response;
+  status: 412;
+};
+
+export type teamUpdateResponse419 = {
+  data: Problem419Response;
+  status: 419;
+};
+
+export type teamUpdateResponse428 = {
+  data: Problem428Response;
+  status: 428;
+};
+
+export type teamUpdateResponse503 = {
+  data: Problem503Response;
+  status: 503;
+};
+
+export type teamUpdateResponseSuccess = teamUpdateResponse200 & {
+  headers: Headers;
+};
+export type teamUpdateResponseError = (
+  | teamUpdateResponse400
+  | teamUpdateResponse401
+  | teamUpdateResponse403
+  | teamUpdateResponse404
+  | teamUpdateResponse412
+  | teamUpdateResponse419
+  | teamUpdateResponse428
+  | teamUpdateResponse503
+) & {
+  headers: Headers;
+};
+
+export type teamUpdateResponse = teamUpdateResponseSuccess | teamUpdateResponseError;
+
+export const getTeamUpdateUrl = (team: number) => {
+  return `/teams/${team}`;
+};
+
+/**
+ * Requires `members.manage` and the `If-Match` from its read. Replaces
+ * both names; a blank German name is stored as null.
+ * @summary Rename an équipe
+ */
+export const teamUpdate = async (
+  team: number,
+  storeTeamRequest: StoreTeamRequest,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<teamUpdateResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return customFetch<teamUpdateResponse>(getTeamUpdateUrl(team), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(storeTeamRequest),
+  });
+};
+
+export const getTeamUpdateMutationKey = () => ["teamUpdate"] as const;
+
+export const getTeamUpdateMutationOptions = <
+  TError =
+    | Problem400Response
+    | Problem401Response
+    | Problem403Response
+    | Problem404Response
+    | Problem412Response
+    | Problem419Response
+    | Problem428Response
+    | Problem503Response,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof teamUpdate>>,
+    TError,
+    TeamUpdateMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof teamUpdate>>,
+  TError,
+  TeamUpdateMutationVariables,
+  TContext
+> => {
+  const mutationKey = getTeamUpdateMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof teamUpdate>>,
+    TeamUpdateMutationVariables
+  > = (props) => {
+    const { team, data } = props ?? {};
+
+    return teamUpdate(team, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TeamUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof teamUpdate>>>;
+export type TeamUpdateMutationBody = StoreTeamRequest;
+export type TeamUpdateMutationError =
+  | Problem400Response
+  | Problem401Response
+  | Problem403Response
+  | Problem404Response
+  | Problem412Response
+  | Problem419Response
+  | Problem428Response
+  | Problem503Response;
+export type TeamUpdateMutationVariables = { team: number; data: StoreTeamRequest };
+
+/**
+ * @summary Rename an équipe
+ */
+export const useTeamUpdate = <
+  TError =
+    | Problem400Response
+    | Problem401Response
+    | Problem403Response
+    | Problem404Response
+    | Problem412Response
+    | Problem419Response
+    | Problem428Response
+    | Problem503Response,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof teamUpdate>>,
+      TError,
+      TeamUpdateMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof teamUpdate>>,
+  TError,
+  TeamUpdateMutationVariables,
+  TContext
+> => {
+  return useMutation(getTeamUpdateMutationOptions(options), queryClient);
+};
+
+export type teamDestroyResponse200 = {
+  data: TeamDestroy200;
+  status: 200;
+};
+
+export type teamDestroyResponse401 = {
+  data: Problem401Response;
+  status: 401;
+};
+
+export type teamDestroyResponse403 = {
+  data: Problem403Response;
+  status: 403;
+};
+
+export type teamDestroyResponse404 = {
+  data: Problem404Response;
+  status: 404;
+};
+
+export type teamDestroyResponse412 = {
+  data: Problem412Response;
+  status: 412;
+};
+
+export type teamDestroyResponse419 = {
+  data: Problem419Response;
+  status: 419;
+};
+
+export type teamDestroyResponse428 = {
+  data: Problem428Response;
+  status: 428;
+};
+
+export type teamDestroyResponse503 = {
+  data: Problem503Response;
+  status: 503;
+};
+
+export type teamDestroyResponseSuccess = teamDestroyResponse200 & {
+  headers: Headers;
+};
+export type teamDestroyResponseError = (
+  | teamDestroyResponse401
+  | teamDestroyResponse403
+  | teamDestroyResponse404
+  | teamDestroyResponse412
+  | teamDestroyResponse419
+  | teamDestroyResponse428
+  | teamDestroyResponse503
+) & {
+  headers: Headers;
+};
+
+export type teamDestroyResponse = teamDestroyResponseSuccess | teamDestroyResponseError;
+
+export const getTeamDestroyUrl = (team: number) => {
+  return `/teams/${team}`;
+};
+
+/**
+ * Requires `members.manage` and the `If-Match` from its read. Takes the
+ * équipe off every member in it and changes nothing else about them:
+ * `memberCount` on the read says how many.
+ * @summary Delete an équipe
+ */
+export const teamDestroy = async (
+  team: number,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<teamDestroyResponse> => {
+  return customFetch<teamDestroyResponse>(getTeamDestroyUrl(team), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getTeamDestroyMutationKey = () => ["teamDestroy"] as const;
+
+export const getTeamDestroyMutationOptions = <
+  TError =
+    | Problem401Response
+    | Problem403Response
+    | Problem404Response
+    | Problem412Response
+    | Problem419Response
+    | Problem428Response
+    | Problem503Response,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof teamDestroy>>,
+    TError,
+    TeamDestroyMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof teamDestroy>>,
+  TError,
+  TeamDestroyMutationVariables,
+  TContext
+> => {
+  const mutationKey = getTeamDestroyMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof teamDestroy>>,
+    TeamDestroyMutationVariables
+  > = (props) => {
+    const { team } = props ?? {};
+
+    return teamDestroy(team, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TeamDestroyMutationResult = NonNullable<Awaited<ReturnType<typeof teamDestroy>>>;
+
+export type TeamDestroyMutationError =
+  | Problem401Response
+  | Problem403Response
+  | Problem404Response
+  | Problem412Response
+  | Problem419Response
+  | Problem428Response
+  | Problem503Response;
+export type TeamDestroyMutationVariables = { team: number };
+
+/**
+ * @summary Delete an équipe
+ */
+export const useTeamDestroy = <
+  TError =
+    | Problem401Response
+    | Problem403Response
+    | Problem404Response
+    | Problem412Response
+    | Problem419Response
+    | Problem428Response
+    | Problem503Response,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof teamDestroy>>,
+      TError,
+      TeamDestroyMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof teamDestroy>>,
+  TError,
+  TeamDestroyMutationVariables,
+  TContext
+> => {
+  return useMutation(getTeamDestroyMutationOptions(options), queryClient);
+};
+
 export type committeeFunctionIndexResponse200 = {
   data: CommitteeFunctionIndex200;
   status: 200;
@@ -10363,7 +11418,8 @@ export const getMemberStoreUrl = () => {
  * Requires `members.manage`. Creating a person creates their account:
  * every member has one. Send `firstName`, `lastName`, `username` and
  * `publicVisible`, and optionally `sectionId`, `committeeFunctionId`,
- * `instructorOfSectionId` and `takesPart`, which is on unless sent off.
+ * `instructorOfSectionId`, `teamIds` and `takesPart`, which is on unless
+ * sent off.
  *
  * Answers `201` with `member` and `generatedPassword`, a readable password
  * the server minted for the new account. It is shown in this response and
@@ -10735,7 +11791,9 @@ export const getMemberUpdateUrl = (member: number) => {
 /**
  * Requires `members.manage`. Send only the fields that change: an omitted
  * field is left alone, and an explicit `null` clears an optional one such
- * as the register or the committee seat. Returns the updated member.
+ * as the register or the committee seat. `teamIds` is the whole set of
+ * équipes, and `[]` takes the member out of all of them. Returns the
+ * updated member.
  *
  * Roles and passwords are not editable here. They are
  * `PUT /api/v1/members/{member}/roles` and

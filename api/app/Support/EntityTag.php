@@ -12,6 +12,7 @@ use App\Http\Resources\RegistrationOptionResource;
 use App\Http\Resources\RegistrationResource;
 use App\Http\Resources\RoleResource;
 use App\Http\Resources\SectionResource;
+use App\Http\Resources\TeamResource;
 use App\Models\Event;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -90,6 +91,7 @@ final class EntityTag
         'event_tag' => 'eventTag',
         'role' => 'role',
         'section' => 'section',
+        'team' => 'team',
     ];
 
     /**
@@ -175,9 +177,9 @@ final class EntityTag
      * no relations, and EventResource reports null for an unloaded one. Pinned
      * by test_an_events_tag_does_not_depend_on_who_is_asking; a `load` added
      * here would break it. The others load exactly what their Resource
-     * publishes: a member's roles because a role change must move the tag,
-     * their section because the Resource names it, and a booking's line items
-     * because they are what it is.
+     * publishes: a member's roles and équipes because a change to either must
+     * move the tag, their section because the Resource names it, and a
+     * booking's line items because they are what it is.
      *
      * @return array<mixed>
      */
@@ -211,7 +213,7 @@ final class EntityTag
                 ),
             ],
 
-            'member' => (new MemberResource($model->load(['roles', 'section'])))->toArray(self::bare()),
+            'member' => (new MemberResource($model->load(MemberResource::RELATIONS)))->toArray(self::bare()),
 
             'registration' => (new RegistrationResource($model->load('choices.option')))->toArray(self::bare()),
 
@@ -233,6 +235,11 @@ final class EntityTag
             // register must not 412 because somebody joined it meanwhile.
             // The delete refuses on members by itself.
             'section' => (new SectionResource($model))->toArray(self::bare()),
+            // Without the count, like a register. A role's tag covers its
+            // holders because a delete takes rights from them. An équipe
+            // grants nothing, so somebody who joined after the read loses
+            // nothing a refusal would protect.
+            'team' => (new TeamResource($model))->toArray(self::bare()),
 
             default => throw new InvalidArgumentException("No state is defined for the facet `{$facet}`."),
         };

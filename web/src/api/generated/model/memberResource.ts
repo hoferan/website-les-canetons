@@ -332,4 +332,6 @@ export interface MemberResource {
   takesPart: boolean;
   /** The roles they hold. Call GET /api/v1/roles to learn what each one grants. */
   roleIds: number[];
+  /** The équipes they are in, from GET /api/v1/teams. They describe what somebody does and grant nothing. */
+  teamIds: number[];
 }

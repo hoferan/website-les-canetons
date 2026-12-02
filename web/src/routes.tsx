@@ -46,6 +46,7 @@ const Login = lazyNamed(() => import("./pages/Login"), "Login");
 const Members = lazyNamed(() => import("./pages/Members"), "Members");
 const Registers = lazyNamed(() => import("./pages/Registers"), "Registers");
 const Roles = lazyNamed(() => import("./pages/Roles"), "Roles");
+const Teams = lazyNamed(() => import("./pages/Teams"), "Teams");
 // The library's two pages bring the upload queue and the shrink step.
 const Media = lazyNamed(() => import("./pages/Media"), "Media");
 const MediaDetail = lazyNamed(() => import("./pages/MediaDetail"), "MediaDetail");
@@ -160,6 +161,8 @@ export function AppRoutes() {
             <Route path="/members" element={<Members />} />
             {/* Whoever puts somebody in a register decides which exist. */}
             <Route path="/registers" element={<Registers />} />
+            {/* The équipes, likewise: kept by whoever puts people in them. */}
+            <Route path="/teams" element={<Teams />} />
           </Route>
 
           {/* The worklist across every open source, for anybody who may see

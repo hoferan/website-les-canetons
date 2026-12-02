@@ -350,6 +350,8 @@ export interface UpdateMemberRequest {
    * @nullable
    */
   instructorOfSectionId?: number | null;
+  /** Every équipe the member is in, from `GET /api/v1/teams`: the whole set, replacing the old one. Send `[]` to take them out of all of them. */
+  teamIds?: number[];
   /** Whether the member's name may appear on the public site. */
   publicVisible?: boolean;
   /** Whether events expect an answer from the member. False takes them off every attendance list until they answer themselves; they may still answer. */

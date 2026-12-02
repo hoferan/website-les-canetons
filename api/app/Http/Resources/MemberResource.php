@@ -29,10 +29,18 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * A name would be hashed into the member's entity tag, so renaming a seat
  * would move the tag of everybody holding it and refuse open edits.
  *
+ * The équipes travel as ids too, for the same reason.
+ *
  * @mixin Member
  */
 class MemberResource extends JsonResource
 {
+    /**
+     * What every rendering loads first. Left to load lazily, each would cost
+     * a query per member on the roster.
+     */
+    public const RELATIONS = ['section', 'roles', 'teams'];
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -57,7 +65,21 @@ class MemberResource extends JsonResource
 
             /** The roles they hold. Call GET /api/v1/roles to learn what each one grants. */
             'roleIds' => $this->roleIds(),
+            /** The équipes they are in, from GET /api/v1/teams. They describe what somebody does and grant nothing. */
+            'teamIds' => $this->teamIds(),
         ];
+    }
+
+    /**
+     * Typed for the same reason as roleIds(). Ascending by id, never by the
+     * équipes' order: that order is hashed into the member's entity tag, so
+     * reordering /teams would refuse every open roster edit. The UI sorts.
+     *
+     * @return list<int>
+     */
+    private function teamIds(): array
+    {
+        return $this->teams->pluck('id')->map(fn ($id): int => (int) $id)->sort()->values()->all();
     }
 
     /**

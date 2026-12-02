@@ -182,6 +182,8 @@ export const fr = {
       "Des membres jouent dans ce pupitre ou l'enseignent. Attribuez-leur d'abord un autre pupitre.",
     registers_changed:
       "Quelqu'un a ajouté ou supprimé un pupitre entre-temps. Rechargez la page, puis recommencez.",
+    teams_changed:
+      "Quelqu'un a ajouté ou supprimé une équipe entre-temps. Rechargez la page, puis recommencez.",
     image_in_use:
       "Cette photo est encore affichée sur le site. Retirez-la d'abord des pages qui l'utilisent.",
     image_already_in_library:
@@ -286,6 +288,8 @@ export const fr = {
     nameDe: "Nom en allemand",
     // The registers in their new order, on /registers.
     sectionIds: "Ordre des pupitres",
+    // A member's équipes, and the équipes in their new order on /teams.
+    teamIds: "Équipes",
     // The photo a placement shows.
     imageId: "Photo",
     // The page a photo slot is on, sent with a placement.
@@ -489,6 +493,7 @@ export const fr = {
     eventTags: "Catégories",
     media: "Médias",
     registers: "Pupitres",
+    teams: "Équipes",
     roles: "Rôles",
     gallery: "Galerie",
     // The external links' whole names. Each says it opens a new tab and
@@ -999,7 +1004,9 @@ export const fr = {
     rosterLoadFailed: "La liste des membres n’a pas pu être chargée.",
 
     // The card's labelled fields. The label is part of the sentence, since
-    // its colon is spaced in French only.
+    // its colon is spaced in French only. The équipes line shows only on the
+    // card of somebody in at least one.
+    teamsLabel: "Équipes\u00a0: {{value}}",
     usernameLabel: "Identifiant\u00a0: {{value}}",
     sectionLabel: "Pupitre\u00a0: {{value}}",
     rolesLabel: "Rôles\u00a0: {{value}}",
@@ -1073,6 +1080,11 @@ export const fr = {
     noFunction: "Aucune fonction",
     instructorOf: "Moniteur du pupitre",
     notInstructor: "Pas moniteur",
+    teamsLegend: "Équipes",
+    teamsHint:
+      "Ce que la personne fait en plus de jouer, comme le maquillage. Ne donne aucun droit.",
+    noTeams:
+      "Aucune équipe pour l’instant\u00a0: elles se créent sur la page «\u00a0Équipes\u00a0».",
     // Its own key, not eventForm.isPublic, though the French is the same:
     // there an event appears on the public agenda, here a person on /band.
     publicVisible: "Visible sur le site public",
@@ -2225,5 +2237,29 @@ export const fr = {
     loadFailed: "Les pupitres n'ont pas pu être chargés.",
     // Above the form that adds one, so it does not point at it.
     empty: "Aucun pupitre pour l'instant.",
+  },
+  teams: {
+    heading: "Équipes",
+    intro:
+      "Ce que les membres font en plus de jouer, comme le maquillage, dans l'ordre du formulaire d'un membre. On peut être dans plusieurs équipes et dans un pupitre à la fois. Une équipe ne donne aucun droit. Un nom en allemand est facultatif\u00a0: sans lui, la page allemande affiche le nom français.",
+    members_one: "{{count}} membre",
+    members_other: "{{count}} membres",
+    moveUpAria: "Monter « {{label}} »",
+    moveDownAria: "Descendre « {{label}} »",
+    editAria: "Modifier « {{label}} »",
+    deleteAria: "Supprimer « {{label}} »",
+    newHeading: "Nouvelle équipe",
+    add: "Ajouter",
+    deleteTitle: "Supprimer « {{label}} » ?",
+    deleteUnused: "Personne n'est dans cette équipe.",
+    // A delete is never refused: it only takes the équipe off its members.
+    deleteInUse:
+      "Cette équipe compte {{members}}. Elle leur sera retirée, et rien d'autre ne change pour eux.",
+    saveFailed: "L'équipe n'a pas pu être enregistrée.",
+    deleteFailed: "L'équipe n'a pas pu être supprimée.",
+    moveFailed: "L'ordre n'a pas pu être enregistré.",
+    loadFailed: "Les équipes n'ont pas pu être chargées.",
+    // Above the form that adds one, so it does not point at it.
+    empty: "Aucune équipe pour l'instant.",
   },
 };
