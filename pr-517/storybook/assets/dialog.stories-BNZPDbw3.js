@@ -1,0 +1,29 @@
+import{a as e,n as t}from"./rolldown-runtime-sJBDdmOt.js";import{f as n}from"./iframe-a10lo-2J.js";import{t as r}from"./jsx-runtime-MKhVqBIO.js";import{t as i}from"./button-CaXEpzWX.js";import{n as a,t as o}from"./cn-DSiOH2oD.js";import{a as s,c,d as l,i as u,n as d,o as f,r as p,s as m,t as h}from"./form-actions-8eG8Y9GP.js";import{t as g}from"./primitives-CBtV0E69.js";import{t as _}from"./form-actions-BniDKrYx.js";function v({...e}){return(0,D.jsx)(d,{"data-slot":`dialog`,...e})}function y({...e}){return(0,D.jsx)(p,{"data-slot":`dialog-close`,...e})}function b({className:e,...t}){return(0,D.jsx)(f,{"data-slot":`dialog-overlay`,className:o(`fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0`,e),...t})}function x({className:e,onOpenAutoFocus:t,onCloseAutoFocus:n,overlay:r=!0,...i}){let a=E.useRef(null);return(0,D.jsxs)(m,{"data-slot":`dialog-portal`,children:[r?(0,D.jsx)(b,{}):null,(0,D.jsx)(u,{onOpenAutoFocus:e=>{a.current=document.activeElement,t?.(e)},onCloseAutoFocus:e=>{n?.(e);let t=a.current;!e.defaultPrevented&&t&&t!==document.body&&(e.preventDefault(),t.isConnected&&t.focus())},"data-slot":`dialog-content`,className:o(`fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-surface border bg-background p-4 shadow-overlay duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-2xl sm:p-6`,e),...i})]})}function S({className:e,...t}){return(0,D.jsx)(`div`,{"data-slot":`dialog-header`,className:o(`flex flex-col gap-1.5 text-left`,e),...t})}function C({className:e,...t}){return(0,D.jsx)(_,{className:e,...t})}function w({className:e,...t}){return(0,D.jsx)(c,{"data-slot":`dialog-title`,className:o(`text-lg font-semibold`,e),...t})}function T({className:e,...t}){return(0,D.jsx)(s,{"data-slot":`dialog-description`,className:o(`text-sm text-muted-foreground`,e),...t})}var E,D;function O(){return(O=t((()=>{E=e(n(),1),l(),a(),h(),D=r(),v.__docgenInfo={description:`VENDORED from shadcn/ui (ADR 0022), shaped like alert-dialog.tsx. The same
+two local changes apply: no \`dark:\` utilities, and focus goes back to
+whatever had it when the dialog opened. Every dialog here is opened from
+state and has no Trigger, so Radix's own return-to-trigger finds nothing.
+
+Unlike AlertDialog, this one closes on Escape and on a click outside, and
+the caller places its own close control (see DialogClose).`,methods:[],displayName:`Dialog`},y.__docgenInfo={description:``,methods:[],displayName:`DialogClose`},x.__docgenInfo={description:``,methods:[],displayName:`DialogContent`,props:{overlay:{required:!1,tsType:{name:`boolean`},description:`False for a non-modal dialog that leaves the page in view, as the block editor does.`,defaultValue:{value:`true`,computed:!1}}}},T.__docgenInfo={description:``,methods:[],displayName:`DialogDescription`},C.__docgenInfo={description:``,methods:[],displayName:`DialogFooter`},S.__docgenInfo={description:``,methods:[],displayName:`DialogHeader`},b.__docgenInfo={description:``,methods:[],displayName:`DialogOverlay`},w.__docgenInfo={description:``,methods:[],displayName:`DialogTitle`}})))()}function k({overlay:e=!0}){let[t,n]=(0,A.useState)(!1);return(0,j.jsxs)(j.Fragment,{children:[(0,j.jsx)(i,{variant:`secondary`,onClick:()=>n(!0),children:`Choisir une photo`}),(0,j.jsx)(v,{open:t,onOpenChange:n,children:(0,j.jsxs)(x,{overlay:e,children:[(0,j.jsxs)(S,{children:[(0,j.jsx)(w,{children:`Choisir une photo`}),(0,j.jsx)(T,{children:`Les photos de la bibliothèque.`})]}),(0,j.jsx)(`p`,{children:`La grille des photos vient ici.`}),(0,j.jsxs)(C,{children:[(0,j.jsx)(i,{size:`lg`,onClick:()=>n(!1),children:`Utiliser cette photo`}),(0,j.jsx)(y,{asChild:!0,children:(0,j.jsx)(i,{size:`lg`,variant:`secondary`,children:`Annuler`})})]})]})})]})}var A,j,M,N,P,F,I,L,R,z;function B(){return(B=t((()=>{A=n(),g(),O(),j=r(),{expect:M,userEvent:N,within:P}=__STORYBOOK_MODULE_TEST__,F={title:`Composites/Dialog`,component:k},I={},L={args:{overlay:!1}},R={play:async({canvas:e,canvasElement:t})=>{let n=e.getByRole(`button`,{name:`Choisir une photo`});await N.click(n);let r=P(t.ownerDocument.body);await M(await r.findByRole(`dialog`,{name:`Choisir une photo`})).toBeVisible(),await N.keyboard(`{Escape}`),await M(r.queryByRole(`dialog`)).toBeNull(),await M(n).toHaveFocus()}},z=[`Modal`,`WithoutOverlay`,`OpensAndGivesFocusBack`],I.parameters={...I.parameters,docs:{...I.parameters?.docs,source:{originalSource:`{}`,...I.parameters?.docs?.source}}},L.parameters={...L.parameters,docs:{...L.parameters?.docs,source:{originalSource:`{
+  args: {
+    overlay: false
+  }
+}`,...L.parameters?.docs?.source},description:{story:`Non-modal, leaving the page in view, as the block editor's panel does.`,...L.parameters?.docs?.description}}},R.parameters={...R.parameters,docs:{...R.parameters?.docs,source:{originalSource:`{
+  play: async ({
+    canvas,
+    canvasElement
+  }) => {
+    const opener = canvas.getByRole("button", {
+      name: "Choisir une photo"
+    });
+    await userEvent.click(opener);
+    // The dialog is portalled out of the story's root.
+    const page = within(canvasElement.ownerDocument.body);
+    await expect(await page.findByRole("dialog", {
+      name: "Choisir une photo"
+    })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect(page.queryByRole("dialog")).toBeNull();
+    await expect(opener).toHaveFocus();
+  }
+}`,...R.parameters?.docs?.source}}}})))()}B();export{I as Modal,R as OpensAndGivesFocusBack,L as WithoutOverlay,z as __namedExportsOrder,F as default};

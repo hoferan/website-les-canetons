@@ -1,0 +1,1 @@
+import"./rolldown-runtime-WkwZ5CU-.js";import{na as e,ra as t,vt as n}from"./visitor-CO9oC6IW.js";t();var r=e();function i({className:e,...t}){return(0,r.jsx)(`input`,{type:`checkbox`,"data-slot":`checkbox`,className:n(`my-[calc((1lh-1.25rem)/2)] size-5 shrink-0 cursor-pointer accent-primary`,`focus-ring`,`disabled:cursor-not-allowed`,e),...t})}export{i as t};

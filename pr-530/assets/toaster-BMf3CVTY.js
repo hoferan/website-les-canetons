@@ -1,0 +1,1 @@
+import{na as e}from"./visitor-CO9oC6IW.js";import{Toaster as t}from"./dist-DYuYZyyY.js";var n=e();function r({style:e,...r}){return(0,n.jsx)(t,{theme:`light`,className:`toaster group`,style:{"--width":`380px`,...e},...r})}export{r as Toaster};
