@@ -419,11 +419,12 @@ that QA runs the same commit.
      its password.
    - The old site's members are on `/members` and its events in the planning,
      with their answers. Every imported member holds `member`, so all of them
-     can answer, and the old committee also holds `Comité`. Nobody can log in
-     as one until the committee sets their password there (ADR 0016). Their names are split from the old usernames ("AnnaE"
-     is Anna E), so correct them too. A username the server already had, such
-     as the `BOOTSTRAP_ADMIN_USERNAME` account, counts as the same person and
-     gets that person's answers.
+     can answer, and the old committee also holds `Comité`. The old make-up
+     team is in the équipe "Maquillage" on `/teams`. Nobody can log in as one
+     until the committee sets their password there (ADR 0016). Their names are
+     split from the old usernames ("AnnaE" is Anna E), so correct them too. A
+     username the server already had, such as the `BOOTSTRAP_ADMIN_USERNAME`
+     account, counts as the same person and gets that person's answers.
    - `_api/storage/logs/laravel.log`, downloaded over FTP, lists as warnings
      what did not come over as it was: members whose old instrument is no
      register, the old moderators and admin, whose other roles you grant by

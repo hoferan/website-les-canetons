@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  * row, in _api/storage/logs: a member whose instrument is no register, a
  * member imported with `takes_part` off, an old moderator or admin. Password
  * hashes and the old roles do not come over; only the old committee gets a
- * role, `committee`.
+ * role, `committee`, and only the make-up team an équipe.
  */
 return new class extends Migration
 {
@@ -57,7 +57,8 @@ return new class extends Migration
     /**
      * Every old user, as a member (ADR 0051). Each holds the baseline role,
      * which lets them answer; the old committee ("Comite") also gets the
-     * `committee` role. `takes_part` is off only for somebody with no register
+     * `committee` role, and the make-up team ("Maquillage") goes into an équipe
+     * of that name. `takes_part` is off only for somebody with no register
      * who never answered on the old site, as André decided on 2026-12-02: the
      * committee switches them back on at the cutover if they take part.
      *
@@ -92,16 +93,20 @@ return new class extends Migration
             }
 
             $instrument = $instruments->get($user->instrument_id);
-            $sectionId = $instrument === null ? null : $sections->get($this->registerKey($instrument));
+            $key = $instrument === null ? null : $this->registerKey($instrument);
+            $sectionId = $key === null ? null : $sections->get($key);
+            $committee = $key === 'comite';
+            $teamId = $key === 'maquillage' ? $this->team($instrument) : null;
 
-            if ($sectionId === null) {
+            if ($teamId !== null) {
+                $this->warn("legacy user {$user->id}: instrument \"{$instrument}\" is no register, imported into the équipe {$instrument}");
+            } elseif ($sectionId === null) {
                 $this->warn("legacy user {$user->id}: instrument \"{$instrument}\" is no register, imported without one");
             }
             if (($user->role ?? 'user') !== 'user') {
                 $this->warn("legacy user {$user->id}: was {$user->role} on the old site; grant further roles on /members");
             }
 
-            $committee = $instrument !== null && $this->registerKey($instrument) === 'comite';
             $takesPart = $sectionId !== null || $answered->has((int) $user->id);
             $memberId = DB::table('members')->where('username', $username)->value('id');
 
@@ -136,10 +141,40 @@ return new class extends Migration
                 }
             }
 
+            if ($teamId !== null) {
+                $in = DB::table('member_team')->where('member_id', $memberId)->where('team_id', $teamId)->exists();
+
+                if (! $in) {
+                    DB::table('member_team')->insert(['member_id' => $memberId, 'team_id' => $teamId]);
+                }
+            }
+
             $byOldId[(int) $user->id] = (int) $memberId;
         }
 
         return $byOldId;
+    }
+
+    /**
+     * The équipe of that name (#520), created after the others when the
+     * committee has not made it yet. The name is unique without case, so the
+     * lookup is too.
+     */
+    private function team(string $name): int
+    {
+        $id = DB::table('teams')->where('name', $name)->value('id');
+
+        if ($id !== null) {
+            return (int) $id;
+        }
+        $now = Carbon::now('UTC')->format('Y-m-d H:i:s');
+
+        return (int) DB::table('teams')->insertGetId([
+            'name' => $name,
+            'sort_order' => (int) DB::table('teams')->max('sort_order') + 1,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
     }
 
     /**

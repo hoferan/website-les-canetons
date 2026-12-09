@@ -37,6 +37,8 @@ class LegacyImportTest extends TestCase
         }
         DB::table('attendance')->delete();
         DB::table('events')->delete();
+        DB::table('member_team')->delete();
+        DB::table('teams')->delete();
         DB::table('member_roles')->delete();
         DB::table('members')->delete();
 
@@ -92,6 +94,35 @@ class LegacyImportTest extends TestCase
         $anna = Member::query()->where('username', 'annae')->sole();
         $this->assertTrue($anna->must_change_password);
         $this->assertFalse($anna->public_visible);
+    }
+
+    public function test_the_old_make_up_team_goes_into_an_equipe(): void
+    {
+        DB::table('teams')->insert(['name' => 'maquillage', 'sort_order' => 3]);
+        $this->createOldTables();
+
+        $this->migration(self::IMPORT)->up();
+
+        // The équipe already there is reused: the name is unique without case.
+        $this->assertSame(['maquillage'], DB::table('teams')->pluck('name')->all());
+        $this->assertSame(['marak'], DB::table('member_team')
+            ->join('members', 'members.id', '=', 'member_team.member_id')
+            ->orderBy('members.username')
+            ->pluck('members.username')
+            ->all());
+    }
+
+    public function test_an_equipe_missing_on_the_server_is_created_after_the_others(): void
+    {
+        DB::table('teams')->insert(['name' => 'Masques', 'sort_order' => 4]);
+        $this->createOldTables();
+
+        $this->migration(self::IMPORT)->up();
+
+        $this->assertSame(
+            ['Masques' => 4, 'Maquillage' => 5],
+            DB::table('teams')->orderBy('sort_order')->pluck('sort_order', 'name')->map(fn ($v): int => (int) $v)->all(),
+        );
     }
 
     public function test_only_somebody_with_no_register_who_never_answered_is_switched_off(): void
@@ -212,6 +243,7 @@ class LegacyImportTest extends TestCase
         $this->migration(self::IMPORT)->up();
 
         $log->shouldHaveReceived('warning', ['Importing the old site: legacy user 2: instrument "Comite" is no register, imported without one']);
+        $log->shouldHaveReceived('warning', ['Importing the old site: legacy user 4: instrument "Maquillage" is no register, imported into the équipe Maquillage']);
         $log->shouldHaveReceived('warning', ['Importing the old site: legacy user 2: was moderator on the old site; grant further roles on /members']);
         $log->shouldHaveReceived('warning', ['Importing the old site: legacy user 4 (marak): no register and never answered on the old site, imported with Participe aux événements off; switch it on on /members if they take part']);
     }
@@ -317,6 +349,8 @@ class LegacyImportTest extends TestCase
         return [
             'members' => $rows('members', 'id'),
             'member_roles' => $rows('member_roles', 'member_id', 'role_id'),
+            'teams' => $rows('teams', 'id'),
+            'member_team' => $rows('member_team', 'member_id', 'team_id'),
             'events' => $rows('events', 'id'),
             'attendance' => $rows('attendance', 'id'),
         ];
