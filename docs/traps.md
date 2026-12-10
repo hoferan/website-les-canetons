@@ -67,8 +67,8 @@ keeps serving the previous version until the container restarts.
 `.htaccess` is server-owned and never uploaded by a deploy. On a server that
 still runs the old site, a plain deploy **deletes** the old entry point while
 the old `.htaccess` still routes every request to it. Moving QA or PROD over
-takes a database export, a `--no-delete` deploy, the overlay and a second
-deploy, in that order: follow
+takes backups, an emptied server folder, a deploy, the overlay and a hand-run
+migration, in that order: follow
 [Cutting a server over](../staging/README.md#cutting-a-server-over).
 
 ---
