@@ -353,9 +353,11 @@ QA and PROD still run the old server-rendered site. This is how a server moves
 from it to this code: back it up, empty it, deploy the new site by hand, and
 run the migrations by hand.
 
-The old site stops answering at step 2. That is no concern on QA, behind Basic
-Auth; on PROD it is downtime until step 6 passes, so plan PROD for a quiet
-evening. Until step 5 the database is untouched, so going back means emptying
+The old site stops answering at step 2, and a visitor must never meet the half
+built site after it. A maintenance page (#515) answers every visitor from
+before step 2 until step 6 passes, while you still reach the site yourself.
+**No server is cut over without it**, QA included, where the cutover is
+rehearsed; its steps join this list with #515. Until step 5 the database is untouched, so going back means emptying
 the folder and uploading the backup from step 1. From step 5 on it also needs
 the database export: the migrations copy the old site's members, events and
 answers into the new tables and drop every old table (ADR 0050), and the old
