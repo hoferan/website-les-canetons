@@ -247,8 +247,10 @@ hidden behind `APP_DEBUG=false`).
      and created nobody; there, also delete the
      `2026_09_07_000002_bootstrap_first_administrator` row from the
      `migrations` table in the control panel.
-   - `AUTO_MIGRATE`: leave it `true` (the default). See
-     [Migrations](#migrations-and-recovery).
+   - `AUTO_MIGRATE`: `true` (the default), except while a server is cut over,
+     where it is `false` until the migrations have run by hand. See
+     [Migrations](#migrations-and-recovery) and
+     [Cutting a server over](#cutting-a-server-over).
 3. Generate a fresh `APP_KEY` for that server. The host has no shell, so run
    it locally. Never reuse another environment's, and never the public one in
    `docker/api/env.docker`: any secret taken from that file can be forged by
@@ -357,11 +359,12 @@ the new files sit beside the old site and no request reaches them until the
 overlay switches the routing. `put-overlay` keeps a copy of the `.htaccess` it
 replaces, so the switch can be reversed.
 
-Reversing it does not bring the old database back. The first request that
-reaches the API after the overlay runs the migrations. They copy the old
-site's members, events and answers into the new tables and drop every old
-table (ADR 0050); the old bookings, passwords and roles do not come over. From
-then on, going back also needs the export from step 1.
+Reversing it does not bring the old database back once the migrations have
+run. They copy the old site's members, events and answers into the new tables
+and drop every old table (ADR 0050); the old bookings, passwords and roles do
+not come over. `AUTO_MIGRATE=false` keeps a request from running them, so they
+run in step 4, by hand, when you have checked everything before it. From then
+on, going back also needs the export from step 1.
 
 The deploy workflows cannot pass `--no-delete` or `--force-delete`, so a
 cutover runs by hand, from a clean checkout of the tag you mean to put there,
@@ -374,14 +377,17 @@ that QA runs the same commit.
      server folder over FTP, the server-owned files included (`.htaccess`,
      `.htpasswd`, `config.php`), and export the database from the hosting
      control panel. Keep both out of the repository: the export holds
-     members' personal data. Once step 3 is done, the export is the only copy
+     members' personal data. Once step 4 is done, the export is the only copy
      of the old site's data.
    - Write `_api/.env` as described in
      [Laravel's server-side `.env`](#laravels-server-side-env), with
-     `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` filled in. The
-     first migration run creates that account, and without it nobody can log
-     in to create the others. Create `_api/` over FTP and upload the file now,
-     so the deploy's shape check compares it.
+     `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` filled in and
+     `AUTO_MIGRATE=false`. The first migration run creates that account, and
+     without it nobody can log in to create the others. Create `_api/` over
+     FTP and upload the file now, so the deploy's shape check compares it.
+   - Rehearse steps 4 and 5 locally on the export: load it into the dev
+     stack's database and run `npm run artisan -- migrate`. The counts and
+     warnings you get there are what step 5 should show.
    - On QA, check that `.htpasswd` is on the server and that `HTPASSWD_PATH`
      in `.env.qa` names it.
 
@@ -394,7 +400,7 @@ that QA runs the same commit.
 
    The first deploy to a server has no state file, so it lists the whole
    server and reports the old site's files as stale. `--no-delete` keeps them
-   and records them in the state file, so step 5 still sees them. Afterwards
+   and records them in the state file, so step 6 still sees them. Afterwards
    make `_api/storage/` and `_api/bootstrap/cache/` writable by the web user,
    then load the old site and log in: it should answer as before. If it does
    not, stop and find out why.
@@ -408,10 +414,27 @@ that QA runs the same commit.
    It generates the overlay from the checked-out commit, so no
    `npm run build:overlay` comes first. The old `.htaccess` it saves to
    `dist/htaccess-backups/<env>-<time>.htaccess` is the way back: keep it
-   until step 5 is done. From now on, the first request that reaches the API
-   runs the migrations.
+   until step 6 is done. With `AUTO_MIGRATE=false` no request runs the
+   migrations, but every request now reaches the new site against the old
+   database, so a visitor meets errors until step 4. Go straight on.
 
-4. **Check.**
+4. **Migrate by hand.**
+
+   ```bash
+   npm run dbmigrate:<env> -- --dry-run
+   npm run dbmigrate:<env>
+   ```
+
+   The dry run lists every migration as pending, the bootstrap administrator
+   and the import (`2026_12_03_000001_import_the_old_sites_data`) among them,
+   and changes nothing. The second run applies them and answers with
+   `applied[]`. A first run applies every migration in one request, so if
+   the PHP time limit stops it, run it again: each migration is safe to run
+   again, and the import writes in one transaction. If it fails, read its
+   `error` and `output` and
+   `_api/storage/logs/laravel.log`, then go back as described under step 5.
+
+5. **Check.**
    - `GET /api/health` answers 200, with the database up and no migration
      pending.
    - `/_api/.env` answers 403.
@@ -433,15 +456,16 @@ that QA runs the same commit.
      it on for anyone among them who takes part.
    - The cookie checks in
      [Checking a server after a cutover](#checking-a-server-after-a-cutover).
+   - When everything passes, set `AUTO_MIGRATE=true` in `_api/.env` again, so
+     later deploys migrate on their first request.
 
    **To go back** from here, upload the backup from step 3 over `.htaccess`
-   by FTP. If the migrations have run, which any request to the API may have
-   triggered, also empty the database and import the export from step 1. The
-   old site then answers as before, and the new files beside it are not
-   reached. If anything else on the server looks wrong, restore the folder
-   backup from step 1 as well.
+   by FTP. If step 4 has run, even in part, also empty the database and
+   import the export from step 1. The old site then answers as before, and
+   the new files beside it are not reached. If anything else on the server
+   looks wrong, restore the folder backup from step 1 as well.
 
-5. **Delete the old site.**
+6. **Delete the old site.**
 
    ```bash
    npm run deploy:<env> -- --dry-run
