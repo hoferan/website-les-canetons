@@ -34,9 +34,13 @@ A server folder holds two layers in the same directory.
      database credentials. Delete it by hand, once per server. HTTP cannot tell
      you whether it is there, because the catch-all answers every path with the
      SPA shell, so check with an FTP listing.
+   - `maintenance.html`: the page visitors get during a cutover, placed by
+     `npm run maintenance:<env>` (see [Cutting a server over](#cutting-a-server-over)).
+     It stays afterwards and does no harm: with maintenance off, its URL gets
+     the SPA like any other.
 
-`PROTECTED_PATHS` in `tools/deploy/preflight.mjs` names six exact paths,
-relative to the deploy root: these five and `.sync-state.json`, the deploy's
+`PROTECTED_PATHS` in `tools/deploy/preflight.mjs` names seven exact paths,
+relative to the deploy root: these six and `.sync-state.json`, the deploy's
 own record of what it put there. The mirror never uploads or deletes any of
 them.
 
@@ -92,7 +96,8 @@ npm run build:overlay   # dist/overlay/{test,qa,prod}/: the server-owned files, 
 and QA, its `robots.txt`. Run it again when `config/htaccess/site.htaccess` or
 the auth block changes. The `/api/*` dispatch lives in that template, so a
 server with an older overlay answers every `/api/*` call from the SPA fallback
-instead.
+instead. `npm run maintenance:<env>` places the maintenance variant for a
+cutover, with `maintenance.html`; `put-overlay:<env>` ends it.
 
 `put-overlay` generates the files itself from the checked-out commit, prints
 that commit, and refuses (exit 2) while the template or `staging/<env>/` has
@@ -103,7 +108,7 @@ up as `.htaccess.new`, its size is checked, and only then is it renamed over
 the live file, so a dropped connection leaves the live one as it was.
 
 **Do not place the current overlay on a server that still runs the old
-server-rendered site**, except as step 4 of
+server-rendered site**, except as steps 2 and 7 of
 [Cutting a server over](#cutting-a-server-over). The template falls back to
 `index.html`, which such a server does not have. A server whose
 `GET /api/v1/config` answers HTML has not been cut over.
@@ -266,7 +271,7 @@ hidden behind `APP_DEBUG=false`).
    right `environment` proves dispatch, boot, `.env` and the database. A 500
    means `.env` is missing or wrong; a 403 with JSON means only the token is.
    On a server that still runs the old site, `/api/migrate` is not routed to
-   Laravel until step 4 of [Cutting a server over](#cutting-a-server-over).
+   Laravel until step 2 of [Cutting a server over](#cutting-a-server-over).
 
 ### The shape check
 
@@ -353,12 +358,12 @@ QA and PROD still run the old server-rendered site. This is how a server moves
 from it to this code: back it up, empty it, deploy the new site by hand, and
 run the migrations by hand.
 
-The old site stops answering at step 2, and a visitor must never meet the half
-built site after it. A maintenance page (#515) answers every visitor from
-before step 2 until step 6 passes, while you still reach the site yourself.
-**No server is cut over without it**, QA included, where the cutover is
-rehearsed; its steps join this list with #515. Until step 5 the database is untouched, so going back means emptying
-the folder and uploading the backup from step 1. From step 5 on it also needs
+A visitor must never meet the half built site. From step 2 until step 7, every
+visitor gets a maintenance page with `503`, while you reach the site yourself
+with a secret cookie. **No server is cut over without it**, QA included, where
+the cutover is rehearsed. Until step 5 the database is untouched, so going back
+means emptying the folder and uploading the backup from step 1. From step 5 on
+it also needs
 the database export: the migrations copy the old site's members, events and
 answers into the new tables and drop every old table (ADR 0050), and the old
 bookings, passwords and roles do not come over. `AUTO_MIGRATE=false` keeps a
@@ -387,16 +392,45 @@ that QA runs the same commit.
      warnings you get there are what step 6 should show.
    - On QA, check that `HTPASSWD_PATH` in `.env.qa` names the `.htpasswd` on
      the server.
+   - Put a new `MAINTENANCE_SECRET` in `.env.<env>`, at least 24 letters and
+     digits (`.env.example` shows a command that makes one), and check that
+     `SITE_URL` there is the server's address.
 
-2. **Empty the server folder.** Over FTP, delete everything the old site put
-   there, `config.php` included, but keep `.htaccess` and `.htpasswd`: on QA
-   they keep Basic Auth in front of the folder until step 4 replaces the
-   `.htaccess`. If the host keeps folders of its own there, leave them too;
-   the backup from step 1 shows what was there. Then create `_api/` and
-   upload the `_api/.env` from step 1, so the deploy's shape check compares
-   it.
+2. **Maintenance on.**
 
-3. **Deploy.**
+   ```bash
+   npm run maintenance:<env> -- --dry-run
+   npm run maintenance:<env>
+   ```
+
+   It uploads `maintenance.html` and an `.htaccess` that answers every
+   visitor with `503` and that page, `/api/*` included, and saves the old
+   `.htaccess` to `dist/htaccess-backups/<env>-<time>.htaccess`, which goes
+   back with the folder backup if you undo the cutover. On TEST and QA,
+   Basic Auth still comes first. Open `<SITE_URL>/?maintenance=<secret>`
+   once in each browser you check from, your phone included: it sets a
+   cookie that lets that browser through to the real site.
+   `npm run dbmigrate:<env>` sends the same cookie by itself.
+
+   Check both sides before going on: a private window gets the maintenance
+   page for `/` and for a deep link, and your browser gets through. On a
+   server that still runs the old site, "through" leads to errors until
+   step 4, because the new rules route to files the old site does not have.
+
+   The rules work on Apache 2.2 and 2.4 (`config/htaccess/maintenance.htaccess`
+   explains how). If the site answers 500 instead, run
+   `npm run put-overlay:<env>` on TEST, or upload the saved `.htaccess` on
+   QA or PROD, and stop.
+
+3. **Empty the server folder.** Over FTP, delete everything the old site put
+   there, `config.php` included, but keep `.htaccess`, `.htpasswd` and
+   `maintenance.html`: they keep the maintenance page, and on QA Basic Auth,
+   in front of the folder. If the host keeps folders of its own there, leave
+   them too; the backup from step 1 shows what was there. Then create
+   `_api/` and upload the `_api/.env` from step 1, so the deploy's shape
+   check compares it.
+
+4. **Deploy.**
 
    ```bash
    npm run deploy:<env> -- --dry-run
@@ -404,23 +438,12 @@ that QA runs the same commit.
    ```
 
    The first deploy to a server has no state file, so it lists the whole
-   server. The dry run should plan uploads only: the files left from step 2
-   are protected paths. If it plans deletions, step 2 left something behind;
+   server. The dry run should plan uploads only: the files left from step 3
+   are protected paths. If it plans deletions, step 3 left something behind;
    read the list before going on. Afterwards make `_api/storage/` and
-   `_api/bootstrap/cache/` writable by the web user.
-
-4. **Switch the routing.**
-
-   ```bash
-   npm run put-overlay:<env>
-   ```
-
-   It generates the overlay from the checked-out commit, so no
-   `npm run build:overlay` comes first, and saves the old `.htaccess` to
-   `dist/htaccess-backups/<env>-<time>.htaccess`, which goes back with the
-   folder backup if you undo the cutover. With `AUTO_MIGRATE=false` no
-   request runs the migrations, but every request now reaches the new site
-   against the old database and meets errors until step 5. Go straight on.
+   `_api/bootstrap/cache/` writable by the web user. With
+   `AUTO_MIGRATE=false` no request runs the migrations, and you alone reach
+   the new site, against the old database, so it meets errors until step 5.
 
 5. **Migrate by hand.**
 
@@ -438,7 +461,8 @@ that QA runs the same commit.
    `error` and `output` and
    `_api/storage/logs/laravel.log`, then go back as described under step 6.
 
-6. **Check.**
+6. **Check**, from the browser that holds the maintenance cookie. A `curl`
+   needs it too while maintenance is on: `-b "lc_maintenance=<secret>"`.
    - `GET /api/health` answers 200, with the database up and no migration
      pending.
    - `/_api/.env` answers 403.
@@ -463,10 +487,21 @@ that QA runs the same commit.
    - When everything passes, set `AUTO_MIGRATE=true` in `_api/.env` again, so
      later deploys migrate on their first request.
 
-   **To go back**, empty the server folder over FTP and upload the folder
-   backup from step 1. If step 5 has run, even in part, also empty the
-   database and import the export from step 1. The old site then answers as
-   before.
+7. **Maintenance off.**
+
+   ```bash
+   npm run put-overlay:<env>
+   ```
+
+   It uploads the normal `.htaccess`, and every visitor gets the new site
+   from the next request on. The cookie no longer does anything.
+   `maintenance.html` stays on the server for the next time.
+
+**To go back**, at any step, empty the server folder over FTP and upload the
+folder backup from step 1. Its `.htaccess` is the old site's, so the backup
+also ends maintenance. If step 5 has run, even in part, also empty the
+database and import the export from step 1. The old site then answers as
+before.
 
 A deploy by hand records no GitHub deployment. Once QA is cut over, dispatch
 `Deploy QA` with the same tag, so that `Deploy PROD` has a QA deployment to
