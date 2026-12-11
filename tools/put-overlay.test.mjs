@@ -14,14 +14,62 @@ import {
   uncommittedSources,
   backupFilePath,
   putOverlay,
+  maintenanceSettings,
 } from './put-overlay.mjs';
 
 test('parseArgs: accepts a valid target with no flags', () => {
-  assert.deepEqual(parseArgs(['test']), { target: 'test', dryRun: false });
+  assert.deepEqual(parseArgs(['test']), { target: 'test', dryRun: false, maintenance: false });
 });
 
 test('parseArgs: accepts --dry-run', () => {
-  assert.deepEqual(parseArgs(['qa', '--dry-run']), { target: 'qa', dryRun: true });
+  assert.deepEqual(parseArgs(['qa', '--dry-run']), {
+    target: 'qa',
+    dryRun: true,
+    maintenance: false,
+  });
+});
+
+test('parseArgs: accepts --maintenance', () => {
+  assert.deepEqual(parseArgs(['prod', '--maintenance', '--dry-run']), {
+    target: 'prod',
+    dryRun: true,
+    maintenance: true,
+  });
+});
+
+test('parseArgs: takes --until with the maintenance overlay only', () => {
+  assert.equal(parseArgs(['qa', '--maintenance', '--until=22:30']).until, '22:30');
+  assert.match(parseArgs(['qa', '--until=22:30']).error, /--until belongs to the maintenance overlay/);
+});
+
+test('maintenanceSettings: passes a valid --until on and refuses another', () => {
+  const env = { MAINTENANCE_SECRET: 'abcdefghijklmnopqrstuvwx1234', SITE_URL: 'https://qa.example.org' };
+  assert.equal(maintenanceSettings('qa', env, '22:30').until, '22:30');
+  assert.match(maintenanceSettings('qa', env, '25:00').error, /--until takes a time of day/);
+});
+
+test('maintenanceSettings: takes the secret from MAINTENANCE_SECRET and the host from SITE_URL', () => {
+  const secret = 'abcdefghijklmnopqrstuvwx1234';
+  assert.deepEqual(
+    maintenanceSettings('qa', { MAINTENANCE_SECRET: secret, SITE_URL: 'https://qa.example.org/' }),
+    {
+      secret,
+      host: 'qa.example.org',
+    }
+  );
+});
+
+test('maintenanceSettings: refuses a missing or weak secret and a missing SITE_URL', () => {
+  const secret = 'abcdefghijklmnopqrstuvwx1234';
+  for (const env of [
+    { SITE_URL: 'https://qa.example.org' },
+    { MAINTENANCE_SECRET: 'CHANGE_ME', SITE_URL: 'https://qa.example.org' },
+    { MAINTENANCE_SECRET: `${secret}&x=1`, SITE_URL: 'https://qa.example.org' },
+    { MAINTENANCE_SECRET: secret },
+    { MAINTENANCE_SECRET: secret, SITE_URL: 'not a url' },
+  ]) {
+    assert.match(maintenanceSettings('qa', env).error ?? '', /\.env\.qa/, JSON.stringify(env));
+  }
 });
 
 test('parseArgs: refuses a missing target', () => {
@@ -108,6 +156,9 @@ function sourceTree() {
     'config/htaccess/site.htaccess',
     'staging/test/.htaccess',
     'staging/test/robots.txt',
+    'config/htaccess/maintenance.htaccess',
+    'config/htaccess/maintenance.html',
+    'web/public/assets/img/Les_Canetons_Fribourg_logo_2.jpg',
   ]) {
     mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
     cpSync(file, path.join(root, file));
@@ -128,7 +179,10 @@ test('overlayToUpload: ignores a stale dist/overlay/ and uses what the sources g
 });
 
 test('overlayToUpload: test gets .htaccess and robots.txt, with HTPASSWD_PATH filled in', () => {
-  const { files } = overlayToUpload('test', { root: sourceTree(), htpasswdPath: '/home/x/.htpasswd' });
+  const { files } = overlayToUpload('test', {
+    root: sourceTree(),
+    htpasswdPath: '/home/x/.htpasswd',
+  });
 
   assert.deepEqual(Object.keys(files).sort(), ['.htaccess', 'robots.txt']);
   assert.ok(files['.htaccess'].includes('AuthUserFile "/home/x/.htpasswd"'));
@@ -160,6 +214,26 @@ function committedSourceTree() {
   return root;
 }
 
+test('overlayToUpload: the maintenance variant adds maintenance.html, and the rules still pass the cutover check', () => {
+  const { files } = overlayToUpload('test', {
+    root: sourceTree(),
+    htpasswdPath: '/home/x/.htpasswd',
+    maintenance: { secret: 'abcdefghijklmnopqrstuvwx1234', host: 'test.example.org' },
+  });
+  assert.deepEqual(Object.keys(files).sort(), ['.htaccess', 'maintenance.html', 'robots.txt']);
+  assert.ok(hasPostCutoverRules(files['.htaccess']));
+  assert.equal(hasUnsubstitutedAuthPath(files['.htaccess']), false);
+});
+
+test('uncommittedSources: a change to the maintenance page counts only for the maintenance variant', () => {
+  const root = committedSourceTree();
+  writeFileSync(path.join(root, 'config/htaccess/maintenance.html'), '<!-- edited -->\n', {
+    flag: 'a',
+  });
+  assert.deepEqual(uncommittedSources('prod', { cwd: root }), []);
+  assert.equal(uncommittedSources('prod', { cwd: root, maintenance: true }).length, 1);
+});
+
 test('uncommittedSources: clean after a commit, and names a changed template', () => {
   const root = committedSourceTree();
   assert.deepEqual(uncommittedSources('test', { cwd: root }), []);
@@ -179,10 +253,19 @@ test("uncommittedSources: a change to another environment's auth block does not 
 });
 
 /** Runs the real CLI in `cwd` with no FTP settings in reach. */
-function runCli(cwd, target) {
+function runCli(cwd, target, ...flags) {
   const env = { ...process.env };
-  for (const key of ['FTP_HOST', 'FTP_USER', 'FTP_PASS', 'FTP_DIR', 'HTPASSWD_PATH']) delete env[key];
-  return spawnSync(process.execPath, [path.resolve('tools/put-overlay.mjs'), target], {
+  for (const key of [
+    'FTP_HOST',
+    'FTP_USER',
+    'FTP_PASS',
+    'FTP_DIR',
+    'HTPASSWD_PATH',
+    'MAINTENANCE_SECRET',
+    'SITE_URL',
+  ])
+    delete env[key];
+  return spawnSync(process.execPath, [path.resolve('tools/put-overlay.mjs'), target, ...flags], {
     cwd,
     env,
     encoding: 'utf8',
@@ -322,7 +405,11 @@ test('putOverlay: backs up the live .htaccess before uploading anything, and rep
   const root = '/public_html/staging/test.lescanetons.org';
   const result = await putOverlay({ client, remoteRoot: root, files: FILES, backupPath, dryRun: false, log: noop });
 
-  assert.deepEqual(client.calls[0], { op: 'download', local: backupPath, remote: `${root}/.htaccess` });
+  assert.deepEqual(client.calls[0], {
+    op: 'download',
+    local: backupPath,
+    remote: `${root}/.htaccess`,
+  });
   assert.deepEqual(client.calls.slice(1), [
     { op: 'upload', remote: `${root}/robots.txt` },
     { op: 'upload', remote: `${root}/.htaccess.new` },
@@ -525,4 +612,19 @@ test('putOverlay: a failed robots.txt upload rejects before .htaccess is ever at
     }
   );
   assert.equal(client.calls.some((c) => c.op !== 'download'), false);
+});
+
+test('CLI: the maintenance variant exits 2 without MAINTENANCE_SECRET and SITE_URL', () => {
+  // Stops before any FTP setting is read for the upload: a maintenance
+  // overlay nobody can get past must never reach a server.
+  const root = committedSourceTree();
+  const env = { ...process.env, FTP_HOST: 'h', FTP_USER: 'u', FTP_PASS: 'p', FTP_DIR: '/x/prod' };
+  for (const key of ['MAINTENANCE_SECRET', 'SITE_URL']) delete env[key];
+  const run = spawnSync(process.execPath, [path.resolve('tools/put-overlay.mjs'), 'prod', '--maintenance'], {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 2, run.stderr);
+  assert.match(run.stderr, /Refusing the maintenance overlay/);
 });

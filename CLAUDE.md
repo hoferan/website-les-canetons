@@ -78,7 +78,7 @@ deploy CLI, `_api/.env` provisioning, migrations and recovery. ADRs 0004 to
   `node tools/deploy/cli.mjs`. `--dry-run` the first deploy to a new
   environment. Exit 2 means a guard or the mass-delete brake refused.
 - **Server-owned files never travel**: `.htaccess`, `robots.txt`, `.htpasswd`,
-  `config.php` and `_api/.env`, named as exact paths in `PROTECTED_PATHS`
+  `config.php`, `maintenance.html` and `_api/.env`, named as exact paths in `PROTECTED_PATHS`
   (`tools/deploy/preflight.mjs`). `_api/.env` is set by hand, nothing recreates
   it, and a server without it 500s every `/api/*` request.
 - **The deploy refuses on any drift between a server's `_api/.env` key set and
@@ -87,9 +87,11 @@ deploy CLI, `_api/.env` provisioning, migrations and recovery. ADRs 0004 to
   optional setting goes into `api/config/*.php`, **never** into
   `api/.env.example`, where it would refuse every server's next deploy.
 - **QA and PROD still run the old server-rendered site** until their cutover,
-  which follows "Cutting a server over" in `staging/README.md`. Never run
-  `npm run put-overlay:qa` or `:prod` outside that procedure: the template
-  falls back to an `index.html` those servers do not have.
+  which follows "Cutting a server over" in `staging/README.md`, behind the
+  maintenance page (`npm run maintenance:<env>`). Never run
+  `npm run put-overlay:qa` or `:prod`, or `maintenance:qa` or `:prod`, outside
+  that procedure: the template falls back to an `index.html` those servers do
+  not have.
 
 ### Migrations
 

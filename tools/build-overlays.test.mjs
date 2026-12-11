@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { generateOverlay, maintenanceProblem, overlaySources } from './build-overlays.mjs';
+
 // Every run writes into a temporary directory, so `npm run test:js` leaves
 // dist/overlay/ as the last `build:overlay` wrote it (#427).
 const outRoot = mkdtempSync(path.join(tmpdir(), 'lc-build-overlays-'));
@@ -242,4 +244,191 @@ test('the canonical-host redirect fires only on the browser pass, and only for w
   // [END] does not exist on Apache 2.2 and an unknown flag is a syntax error,
   // which is a 500 on every request to the whole site.
   assert.ok(!/\[R=301,END\]/.test(template), 'never the END flag');
+});
+
+// --- The maintenance variant (#515) -----------------------------------------
+
+const SECRET = 'abcdefghijklmnopqrstuvwx1234';
+const maintenance = { secret: SECRET, host: 'qa.example.org' };
+
+/** The generated maintenance .htaccess as lines, and its directive lines only. */
+const maintenanceLines = (env) => {
+  const { files } = generateOverlay(env, { htpasswdPath: '/x/.htpasswd', maintenance });
+  const lines = files['.htaccess'].split(/\r?\n/);
+  return { files, lines, directives: lines.filter((line) => !line.trimStart().startsWith('#')) };
+};
+
+/** The unbroken run of RewriteCond lines immediately above line `rule`, top first. */
+const conditionsAbove = (lines, rule) => {
+  const conds = [];
+  for (let i = rule - 1; i >= 0 && lines[i].startsWith('RewriteCond '); i--) conds.unshift(lines[i]);
+  return conds;
+};
+
+const indexOf = (lines, pattern) => {
+  const at = lines.findIndex((line) => pattern.test(line));
+  assert.notEqual(at, -1, `no line matches ${pattern}`);
+  return at;
+};
+
+test('maintenance: the block sits after the www. redirect and before the dispatch and the fallback', () => {
+  // Mutation-tested: inserting the block before the www. rule, or at the end of
+  // the template, fails this.
+  for (const env of ['test', 'qa', 'prod']) {
+    const { lines } = maintenanceLines(env);
+    const www = indexOf(lines, /^RewriteRule \^\(\.\*\)\$ https:\/\/%1\/\$1 \[R=301,L\]/);
+    const bypass = indexOf(lines, /^RewriteRule \^ - \[CO=lc_maintenance:/);
+    const marker = indexOf(lines, /^RewriteRule \^ maintenance-503 \[L\]$/);
+    const dispatch = indexOf(lines, /^RewriteRule \^api\(\/\|\$\)/);
+    const fallback = indexOf(lines, /^RewriteRule \^ index\.html \[L\]/);
+    assert.ok(
+      www < bypass && bypass < marker && marker < dispatch && dispatch < fallback,
+      `${env}: wrong order`
+    );
+
+    if (env !== 'prod') {
+      // On TEST and QA Basic Auth still comes first, for visitors and operator alike.
+      assert.ok(indexOf(lines, /^Require valid-user/) < www, `${env}: auth must precede the rules`);
+    }
+  }
+});
+
+test('maintenance: both rules act only on the browser pass', () => {
+  // Without the guard the ErrorDocument pass for maintenance.html, or the
+  // operator's pass into index.html, would be caught again and loop.
+  const { lines } = maintenanceLines('prod');
+  for (const rule of [/^RewriteRule \^ - \[CO=lc_maintenance:/, /^RewriteRule \^ maintenance-503 \[L\]$/]) {
+    const conds = conditionsAbove(lines, indexOf(lines, rule));
+    assert.match(conds[0] ?? '', /^RewriteCond %\{ENV:REDIRECT_STATUS\} \^\$$/, `${rule} lost its guard`);
+  }
+});
+
+test('maintenance: only the exact secret, in the query or in the cookie, lets a request through', () => {
+  // Compile the real conditions and run values through them.
+  const { lines } = maintenanceLines('prod');
+  const pattern = (line) => new RegExp(line.match(/^RewriteCond %\{\w+\} !?(\S+)/)[1]);
+
+  const bypassConds = conditionsAbove(lines, indexOf(lines, /^RewriteRule \^ - \[CO=lc_maintenance:/));
+  const query = pattern(bypassConds.find((line) => line.includes('QUERY_STRING')));
+  for (const ok of [`maintenance=${SECRET}`, `a=1&maintenance=${SECRET}`, `maintenance=${SECRET}&b=2`]) {
+    assert.ok(query.test(ok), `${ok} must let the operator in`);
+  }
+  for (const no of [
+    `maintenance=${SECRET}x`,
+    `xmaintenance=${SECRET}`,
+    `maintenance=${SECRET.slice(1)}`,
+    '',
+  ]) {
+    assert.ok(!query.test(no), `${no} must not let anybody in`);
+  }
+
+  const markerConds = conditionsAbove(lines, indexOf(lines, /^RewriteRule \^ maintenance-503 \[L\]$/));
+  const cookieLine = markerConds.find((line) => line.includes('HTTP_COOKIE'));
+  assert.ok(cookieLine.includes(' !'), 'the cookie condition must be negated: a cookie lets through');
+  assert.ok(markerConds.some((line) => /^RewriteCond %\{ENV:LC_MAINTENANCE_BYPASS\} !=1$/.test(line)));
+  const cookie = pattern(cookieLine);
+  for (const ok of [
+    `lc_maintenance=${SECRET}`,
+    `a=1; lc_maintenance=${SECRET}`,
+    `lc_maintenance=${SECRET}; b=2`,
+  ]) {
+    assert.ok(cookie.test(ok), `${ok} must let the operator in`);
+  }
+  for (const no of [`xlc_maintenance=${SECRET}`, `lc_maintenance=${SECRET}x`, `other=${SECRET}`]) {
+    assert.ok(!cookie.test(no), `${no} must not let anybody in`);
+  }
+});
+
+test('maintenance: the marker path answers 503 through mod_alias, never through [R=503]', () => {
+  const { directives } = maintenanceLines('prod');
+  const redirect = directives.find((line) => line.startsWith('RedirectMatch '));
+  assert.match(redirect ?? '', /^RedirectMatch 503 \S+$/);
+  const marker = new RegExp(redirect.split(' ')[2]);
+  assert.ok(marker.test('/maintenance-503'));
+  assert.ok(marker.test('/cgi-bin/php5.fcgi/maintenance-503'), 'mod_alias may see a prefixed internal path');
+  assert.ok(!marker.test('/events'));
+  assert.ok(directives.includes('ErrorDocument 503 /maintenance.html'));
+
+  // The 2.2 manual allows R only 300-399; <If> and expr= do not exist on 2.2.
+  // Any of them could 500 every request on this host.
+  for (const line of directives) {
+    assert.ok(!/\[[^\]]*R=[^3]/.test(line), `${line}: a non-3xx R flag`);
+    assert.ok(!/<If\b|expr=|\[END\]|RequireAny/.test(line), `${line}: not Apache 2.2`);
+  }
+});
+
+test('maintenance: the secret and host are filled in and the page travels with the overlay', () => {
+  const { files } = maintenanceLines('test');
+  assert.ok(!files['.htaccess'].includes('__MAINTENANCE_'), 'a placeholder is left');
+  assert.ok(files['.htaccess'].includes(`CO=lc_maintenance:${SECRET}:qa.example.org:`));
+  assert.ok(!/__[A-Z_]+__/.test(files['maintenance.html']), 'a page token is left');
+  assert.ok(files['robots.txt'], 'the staging robots.txt still travels');
+});
+
+test('maintenance: the page stands alone, in both languages', () => {
+  // During a cutover the folder holds nothing else, so everything the page
+  // shows is inlined. Mutation-tested: linking the logo by path fails this.
+  const { files } = maintenanceLines('prod');
+  const page = files['maintenance.html'];
+  assert.ok(!/<(link|script)\b/i.test(page), 'the page links a stylesheet or a script');
+  const refs = [...page.matchAll(/(?:src=|url\()"?([^")\s]+)/g)].map((m) => m[1]);
+  assert.ok(refs.length >= 2, 'the logo and the font are gone');
+  for (const ref of refs) assert.match(ref, /^data:(image\/jpeg|font\/woff2);base64,/, `${ref.slice(0, 40)} is not inlined`);
+  assert.match(page, /<html lang="fr-CH">/);
+  assert.match(page, /lang="de-CH"/);
+  assert.match(page, /<meta name="robots" content="noindex"/);
+});
+
+test('maintenance: the page says when the site is back only when --until gave a time', () => {
+  const page = (until) =>
+    generateOverlay('prod', { maintenance: { ...maintenance, ...(until ? { until } : {}) } }).files['maintenance.html'];
+
+  const none = page();
+  assert.ok(!/Retour prévu|Zurück gegen|__UNTIL|<!--\/?until-->/.test(none), 'a "back around" line without a time');
+
+  assert.match(page('22:00'), /Retour prévu vers 22 h</);
+  assert.match(page('22:00'), /Zurück gegen 22 Uhr</);
+  assert.match(page('9:05'), /Retour prévu vers 9 h 05</);
+  assert.match(page('9:05'), /Zurück gegen 9\.05 Uhr</);
+});
+
+test('maintenance: the normal overlay carries none of it', () => {
+  for (const env of ['test', 'qa', 'prod']) {
+    const { files } = generateOverlay(env, { htpasswdPath: '/x/.htpasswd' });
+    assert.ok(!('maintenance.html' in files));
+    assert.ok(!files['.htaccess'].includes('maintenance'), `${env}: the normal overlay mentions maintenance`);
+  }
+});
+
+test('maintenance: a weak secret or a missing host is refused before anything is generated', () => {
+  for (const secret of [
+    undefined,
+    '',
+    'short1',
+    `${SECRET.slice(0, 23)}`,
+    `${SECRET}!`,
+    `${SECRET}$`,
+    `${SECRET} x`,
+  ]) {
+    assert.ok(maintenanceProblem({ secret, host: 'qa.example.org' }), `${secret} must be refused`);
+    assert.throws(() => generateOverlay('prod', { maintenance: { secret, host: 'qa.example.org' } }));
+  }
+  for (const until of ['24:00', '22', '22h', '7:5', 'soon']) {
+    assert.ok(maintenanceProblem({ secret: SECRET, host: 'qa.example.org', until }), `${until} must be refused`);
+  }
+  assert.equal(maintenanceProblem({ secret: SECRET, host: 'qa.example.org', until: '23:59' }), null);
+  for (const host of [undefined, '', 'qa.example.org:443', 'qa.example.org/x']) {
+    assert.ok(maintenanceProblem({ secret: SECRET, host }), `${host} must be refused`);
+  }
+  assert.equal(maintenanceProblem({ secret: SECRET, host: 'qa.example.org' }), null);
+});
+
+test('maintenance: its two files count as overlay sources only for the maintenance variant', () => {
+  assert.deepEqual(overlaySources('prod'), ['config/htaccess/site.htaccess']);
+  assert.deepEqual(overlaySources('prod', { maintenance: true }), [
+    'config/htaccess/site.htaccess',
+    'config/htaccess/maintenance.htaccess',
+    'config/htaccess/maintenance.html',
+    'web/public/assets/img/Les_Canetons_Fribourg_logo_2.jpg',
+  ]);
 });

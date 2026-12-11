@@ -1,0 +1,49 @@
+# ---------------------------------------------------------------------------
+# Maintenance (#515). Only in the overlay `npm run maintenance:<env>` places
+# for a cutover; `npm run put-overlay:<env>` puts the normal one back.
+# tools/build-overlays.mjs inserts this block right after the www. redirect,
+# so it comes before the API dispatch and the SPA fallback.
+#
+# Every visitor gets 503 and maintenance.html, /api/* included. The operator
+# gets the normal site: opening any URL with ?maintenance=<secret> sets the
+# lc_maintenance cookie and lets that request through, and the cookie lets
+# every later one through. tools/dbmigrate.mjs sends the same cookie.
+# The secret and the host come from .env.<env> (MAINTENANCE_SECRET, SITE_URL).
+#
+# Why it is built this way, on a host that is very likely Apache 2.2:
+#
+#  - No [R=503]. The 2.2 manual allows the R flag only 300-399. The visitor's
+#    request is rewritten to the marker path maintenance-503 instead, and
+#    RedirectMatch, which takes any status on 2.2 and 2.4, answers it with
+#    503. ErrorDocument then serves maintenance.html as the body.
+#  - Both rules are guarded on REDIRECT_STATUS, like the www. redirect, so they
+#    act only on the browser's own pass. The ErrorDocument pass for
+#    maintenance.html carries REDIRECT_STATUS=503 and is served as a file; the
+#    operator's pass into index.html or _api/ is not sent back here either.
+#  - The marker is matched at the end of the path only. mod_alias sees the
+#    re-entered internal path, and this host prefixes some of those.
+#  - No <If> and no expr=: neither exists on 2.2.
+#
+# maintenance.html is a protected path of the deploy (tools/deploy/
+# preflight.mjs), so the cutover's first deploy, which deletes every file
+# the build does not have, leaves it in place.
+# ---------------------------------------------------------------------------
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteCond %{QUERY_STRING} (^|&)maintenance=__MAINTENANCE_SECRET__(&|$)
+RewriteRule ^ - [CO=lc_maintenance:__MAINTENANCE_SECRET__:__MAINTENANCE_HOST__:720:/:secure:httponly,E=LC_MAINTENANCE_BYPASS:1]
+
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteCond %{ENV:LC_MAINTENANCE_BYPASS} !=1
+RewriteCond %{HTTP_COOKIE} !(^|;\s*)lc_maintenance=__MAINTENANCE_SECRET__(;|$)
+RewriteRule ^ maintenance-503 [L]
+
+RedirectMatch 503 /maintenance-503$
+ErrorDocument 503 /maintenance.html
+
+# The 503 needs no Cache-Control of its own: the template's .html rule gives
+# it max-age=0, must-revalidate, and a second header would only contradict it.
+<IfModule mod_headers.c>
+  <Files "maintenance.html">
+    Header always set Retry-After "3600"
+  </Files>
+</IfModule>

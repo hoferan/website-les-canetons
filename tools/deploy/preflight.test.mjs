@@ -38,6 +38,9 @@ test('PROTECTED_PATHS: the server-owned files, as ROOT-RELATIVE paths', () => {
     '.htpasswd',
     '_api/.env',
     '.sync-state.json',
+    // The maintenance page (#515) must survive the cutover's first deploy,
+    // which lists the whole server and deletes what the build does not have.
+    'maintenance.html',
   ]) {
     assert.ok(PROTECTED_PATHS.has(rel), `${rel} must be protected`);
   }
