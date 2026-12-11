@@ -40,6 +40,12 @@ const authPass = process.env.BASIC_AUTH_PASS;
 if (authUser && authPass) {
   headers.Authorization = `Basic ${Buffer.from(`${authUser}:${authPass}`).toString('base64')}`;
 }
+// During a cutover the server answers every request with the maintenance page
+// (#515) unless it carries the operator's cookie; config/htaccess/
+// maintenance.htaccess names it. Harmless when maintenance is off.
+if (process.env.MAINTENANCE_SECRET) {
+  headers.Cookie = `lc_maintenance=${process.env.MAINTENANCE_SECRET}`;
+}
 
 let res;
 let text;
@@ -83,7 +89,9 @@ try {
     `\nLikely causes: HTTP ${res.status} 401 -> missing/wrong BASIC_AUTH_USER/BASIC_AUTH_PASS ` +
       '(TEST/QA are behind Basic Auth); HTTP 500 -> the server has no _api/.env, so Laravel ' +
       "cannot boot (copy api/.env.example there by hand — see staging/README.md); HTTP 404 -> the " +
-      "server's .htaccess does not dispatch /api/* into _api/; or SITE_URL is wrong. A wrong " +
+      "server's .htaccess does not dispatch /api/* into _api/; HTTP 503 with the maintenance page -> " +
+      'maintenance is on and MAINTENANCE_SECRET is missing from .env.<env> or differs from the ' +
+      'one `npm run maintenance:<env>` placed; or SITE_URL is wrong. A wrong ' +
       'MIGRATE_TOKEN does NOT land here — that answers 403 with JSON.'
   );
   process.exit(1);

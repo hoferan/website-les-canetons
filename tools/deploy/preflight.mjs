@@ -56,6 +56,11 @@ export const PROTECTED_PATHS = new Set([
   // --relist or bootstrap deploy classifies it as stale and deletes the API's
   // entire configuration.
   '_api/.env',
+  // The maintenance page (#515), placed by `npm run maintenance:<env>` before a
+  // cutover empties the folder. The cutover's first deploy has no state file
+  // and deletes every file the build does not have; without this entry it
+  // would delete the page that every visitor is being served.
+  'maintenance.html',
   STATE_FILE,
 ]);
 

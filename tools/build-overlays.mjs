@@ -38,6 +38,12 @@ const LOCAL = ['docker'];
 const ALL = [...ENVS, ...LOCAL];
 
 const TEMPLATE = 'config/htaccess/site.htaccess';
+const MAINTENANCE_BLOCK = 'config/htaccess/maintenance.htaccess';
+const MAINTENANCE_PAGE = 'config/htaccess/maintenance.html';
+
+// The www. redirect's rule line. The maintenance block goes right after it, so
+// the canonical-host redirect stays first and the block precedes the dispatch.
+const WWW_REDIRECT_RULE = 'RewriteRule ^(.*)$ https://%1/$1 [R=301,L]';
 
 /** Environments whose overlay carries a staging auth block and robots.txt. */
 const isStaging = (env) => env === 'test' || env === 'qa';
@@ -48,10 +54,43 @@ const isStaging = (env) => env === 'test' || env === 'qa';
  * uncommitted changes. .htpasswd and the .env files are left out: they are
  * git-ignored by design.
  */
-export function overlaySources(env) {
-  return isStaging(env)
+export function overlaySources(env, { maintenance = false } = {}) {
+  const sources = isStaging(env)
     ? [TEMPLATE, `staging/${env}/.htaccess`, `staging/${env}/robots.txt`]
     : [TEMPLATE];
+  return maintenance ? [...sources, MAINTENANCE_BLOCK, MAINTENANCE_PAGE] : sources;
+}
+
+/**
+ * Why `secret` and `host` cannot go into the maintenance block, or null when
+ * they can. The secret is written into regular expressions and a cookie, so
+ * it is letters and digits only; the host becomes the cookie's domain.
+ */
+export function maintenanceProblem({ secret, host } = {}) {
+  if (!secret || !/^[A-Za-z0-9]{24,}$/.test(secret)) {
+    return 'MAINTENANCE_SECRET must be at least 24 letters and digits, nothing else.';
+  }
+  if (!host || !/^[a-z0-9.-]+$/i.test(host)) {
+    return 'the maintenance cookie needs the site host, read from SITE_URL.';
+  }
+  return null;
+}
+
+/** `frontController` with the maintenance block inserted after the www. redirect. */
+function withMaintenance(frontController, block, { secret, host }) {
+  const parts = frontController.split(WWW_REDIRECT_RULE);
+  if (parts.length !== 2) {
+    throw new Error(
+      `${TEMPLATE} must hold the www. redirect rule exactly once; the maintenance block goes after it.`
+    );
+  }
+  const filled = block
+    .trimEnd()
+    .split('__MAINTENANCE_SECRET__')
+    .join(secret)
+    .split('__MAINTENANCE_HOST__')
+    .join(host);
+  return `${parts[0]}${WWW_REDIRECT_RULE}\n\n${filled}\n${parts[1]}`;
 }
 
 /** Appends the built front controller, with its generated-from banner, after `block`. */
@@ -71,17 +110,32 @@ function withFrontController(block, frontController) {
  * its content. `htpasswdPath` fills the AuthUserFile placeholder of the
  * test/qa auth block; without it the placeholder stays and `warnings` says so.
  * `root` is the repository root the sources are read from.
+ *
+ * `maintenance`, as `{ secret, host }`, generates the maintenance variant
+ * (#515): the same overlay with config/htaccess/maintenance.htaccess inserted
+ * after the www. redirect, plus maintenance.html. Throws when
+ * maintenanceProblem() refuses the two values.
  */
-export function generateOverlay(env, { root = '.', htpasswdPath } = {}) {
+export function generateOverlay(env, { root = '.', htpasswdPath, maintenance } = {}) {
   const read = (file) => readFileSync(path.join(root, file), 'utf8');
-  const frontController = read(TEMPLATE).trimEnd();
+  let frontController = read(TEMPLATE).trimEnd();
   const warnings = [];
+  const extra = {};
+
+  if (maintenance) {
+    const problem = maintenanceProblem(maintenance);
+    if (problem) {
+      throw new Error(problem);
+    }
+    frontController = withMaintenance(frontController, read(MAINTENANCE_BLOCK), maintenance);
+    extra['maintenance.html'] = read(MAINTENANCE_PAGE);
+  }
 
   if (!isStaging(env)) {
     // prod and docker: no robots.txt. prod is meant to be crawled, and with
     // none on disk the SPA fallback lets /robots.txt answer a real 404, which a
     // crawler reads as "nothing disallowed". The local stack is not crawled.
-    return { files: { '.htaccess': `${frontController}\n` }, warnings };
+    return { files: { '.htaccess': `${frontController}\n`, ...extra }, warnings };
   }
 
   let auth = read(`staging/${env}/.htaccess`).trimEnd();
@@ -101,6 +155,7 @@ export function generateOverlay(env, { root = '.', htpasswdPath } = {}) {
   const files = {
     '.htaccess': withFrontController(auth, frontController),
     'robots.txt': read(`staging/${env}/robots.txt`),
+    ...extra,
   };
   const htpasswd = `staging/${env}/.htpasswd`;
   if (existsSync(path.join(root, htpasswd))) {

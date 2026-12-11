@@ -3,6 +3,14 @@
 // touches: the environment's .htaccess, plus robots.txt on test and qa.
 //
 //   npm run put-overlay:test|qa|prod   [-- --dry-run]
+//   npm run maintenance:test|qa|prod   [-- --dry-run]
+//
+// `maintenance:<env>` (--maintenance) uploads the maintenance variant for a
+// cutover (#515): the same .htaccess with config/htaccess/maintenance.htaccess
+// inserted, plus maintenance.html, a protected path of the deploy. It needs
+// MAINTENANCE_SECRET and SITE_URL in .env.<env>. Maintenance goes off with a
+// plain `put-overlay:<env>`. maintenance.html stays on the server, harmless:
+// the normal rules answer it with the SPA like any unknown path.
 //
 // The files are generated at run time from the checked-out
 // config/htaccess/site.htaccess and staging/<env>/, through the same
@@ -18,7 +26,7 @@
 // paths, not basenames at any depth: the nested _api/.htaccess and
 // _api/public/.htaccess are unprotected on purpose, so they deploy.)
 //
-// This tool uploads one or two named files and deletes nothing, which is what
+// This tool uploads a few named files and deletes nothing, which is what
 // makes it safe to run in the seconds after a deploy, when the site is
 // mid-cutover.
 //
@@ -34,7 +42,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { generateOverlay, overlaySources } from './build-overlays.mjs';
+import { generateOverlay, maintenanceProblem, overlaySources } from './build-overlays.mjs';
 import { loadDotEnv } from './dotenv.mjs';
 import { TARGETS, checkTargetDir, isNotFound } from './deploy/preflight.mjs';
 
@@ -49,11 +57,13 @@ class Refusal extends Error {
 }
 
 export function parseArgs(argv) {
-  const flags = { dryRun: false };
+  const flags = { dryRun: false, maintenance: false };
   let target = null;
   for (const a of argv) {
     if (a === '--dry-run') {
       flags.dryRun = true;
+    } else if (a === '--maintenance') {
+      flags.maintenance = true;
     } else if (a.startsWith('--')) {
       return { error: `Unknown flag: ${a}` };
     } else if (target) {
@@ -63,9 +73,29 @@ export function parseArgs(argv) {
     }
   }
   if (!target || !TARGETS.includes(target)) {
-    return { error: `Usage: npm run put-overlay:<${TARGETS.join('|')}> [-- --dry-run]` };
+    return {
+      error:
+        `Usage: npm run put-overlay:<${TARGETS.join('|')}> [-- --dry-run]\n` +
+        `       npm run maintenance:<${TARGETS.join('|')}> [-- --dry-run]`,
+    };
   }
   return { target, ...flags };
+}
+
+/**
+ * The maintenance variant's `{ secret, host }`, from MAINTENANCE_SECRET and
+ * SITE_URL in `env`, or `{ error }` saying what to set in `.env.<target>`.
+ */
+export function maintenanceSettings(target, env = process.env) {
+  let host;
+  try {
+    host = new URL(env.SITE_URL).hostname;
+  } catch {
+    host = undefined;
+  }
+  const settings = { secret: env.MAINTENANCE_SECRET, host };
+  const problem = maintenanceProblem(settings);
+  return problem ? { error: `${problem} Set it in .env.${target}.` } : settings;
 }
 
 /**
@@ -105,8 +135,8 @@ const STAGED = '.htaccess.new';
  * The files to upload for `target`, generated from the sources under `root`.
  * .htpasswd is dropped even when one exists locally: see the header.
  */
-export function overlayToUpload(target, { root = '.', htpasswdPath } = {}) {
-  const { files, warnings } = generateOverlay(target, { root, htpasswdPath });
+export function overlayToUpload(target, { root = '.', htpasswdPath, maintenance } = {}) {
+  const { files, warnings } = generateOverlay(target, { root, htpasswdPath, maintenance });
   delete files['.htpasswd'];
   return { files, warnings };
 }
@@ -116,10 +146,10 @@ export function overlayToUpload(target, { root = '.', htpasswdPath } = {}) {
  * --porcelain` lines; an empty list means the upload matches a commit.
  * Untracked counts too: a source git does not know is not in any commit.
  */
-export function uncommittedSources(target, { cwd = '.' } = {}) {
+export function uncommittedSources(target, { cwd = '.', maintenance = false } = {}) {
   const out = execFileSync(
     'git',
-    ['status', '--porcelain', '--untracked-files=all', '--', ...overlaySources(target)],
+    ['status', '--porcelain', '--untracked-files=all', '--', ...overlaySources(target, { maintenance })],
     { cwd, encoding: 'utf8' }
   );
   return out.split('\n').filter((line) => line.trim() !== '');
@@ -280,7 +310,7 @@ async function main() {
 
   // What gets uploaded must be what a commit generates, or nobody can tell
   // later which rules a server is running.
-  const dirty = uncommittedSources(target);
+  const dirty = uncommittedSources(target, { maintenance: parsed.maintenance });
   if (dirty.length) {
     console.error(
       `The ${target} overlay's sources have uncommitted changes. Commit or revert them first:\n` +
@@ -311,7 +341,22 @@ async function main() {
     process.exit(2);
   }
 
-  const { files } = overlayToUpload(target, { htpasswdPath: process.env.HTPASSWD_PATH });
+  // The maintenance variant (#515) needs the operator's secret and the host the
+  // cookie is set for. Without them it would upload placeholders, or a rule
+  // nobody can get past.
+  let maintenance;
+  if (parsed.maintenance) {
+    maintenance = maintenanceSettings(target);
+    if (maintenance.error) {
+      console.error(`Refusing the maintenance overlay: ${maintenance.error}`);
+      process.exit(2);
+    }
+  }
+
+  const { files } = overlayToUpload(target, {
+    htpasswdPath: process.env.HTPASSWD_PATH,
+    maintenance,
+  });
   const htaccess = files[REQUIRED];
   if (hasUnsubstitutedAuthPath(htaccess)) {
     console.error(
@@ -387,6 +432,15 @@ async function main() {
         ? `\n${label}: overlay in place. Previous .htaccess saved at ${backupPath} — keep it for rollback.`
         : `\n${label}: overlay in place. No live .htaccess existed to back up (new environment) — nothing to roll back to.`
   );
+  if (maintenance && !dryRun) {
+    // The secret stays out of the output: this may be a shared terminal or a log.
+    console.log(
+      `\nMaintenance is ON: every visitor gets the 503 page. To get through, open\n` +
+        `  ${process.env.SITE_URL.replace(/\/$/, '')}/?maintenance=<MAINTENANCE_SECRET from .env.${target}>\n` +
+        `once in each browser. npm run dbmigrate:${target} sends the cookie itself.\n` +
+        `Maintenance off: npm run put-overlay:${target}`
+    );
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
