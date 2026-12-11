@@ -399,14 +399,16 @@ that QA runs the same commit.
 2. **Maintenance on.**
 
    ```bash
-   npm run maintenance:<env> -- --dry-run
-   npm run maintenance:<env>
+   npm run maintenance:<env> -- --dry-run --until=22:00
+   npm run maintenance:<env> -- --until=22:00
    ```
 
-   It uploads `maintenance.html` and an `.htaccess` that answers every
-   visitor with `503` and that page, `/api/*` included, and saves the old
-   `.htaccess` to `dist/htaccess-backups/<env>-<time>.htaccess`, which goes
-   back with the folder backup if you undo the cutover. On TEST and QA,
+   `--until` is optional: the page then tells visitors when the site is back
+   ("Retour prévu vers 22 h"). The command uploads `maintenance.html` and an
+   `.htaccess` that answers every visitor with `503` and that page, `/api/*`
+   included, and saves the old `.htaccess` to
+   `dist/htaccess-backups/<env>-<time>.htaccess`, which goes back with the
+   folder backup if you undo the cutover. On TEST and QA,
    Basic Auth still comes first. Open `<SITE_URL>/?maintenance=<secret>`
    once in each browser you check from, your phone included: it sets a
    cookie that lets that browser through to the real site.

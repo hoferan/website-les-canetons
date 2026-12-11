@@ -8,63 +8,160 @@
     <!--
       Served as the body of every 503 while a server is in maintenance (#515),
       by config/htaccess/maintenance.htaccess. It must stand alone: during a
-      cutover the server folder is empty apart from this file, so no
-      stylesheet, script, font or image of the site can be linked here.
+      cutover the server folder is empty apart from this file, so it links
+      nothing. tools/build-overlays.mjs fills the tokens when it generates the
+      overlay: the Bungee font and the logo as data: URLs, and the "back
+      around" line from `--until`, which it removes when no time is given.
     -->
     <style>
-      :root {
-        color-scheme: light;
+      @font-face {
+        font-family: "Bungee";
+        src: url("__BUNGEE_WOFF2__") format("woff2");
+        font-display: swap;
+      }
+      * {
+        box-sizing: border-box;
       }
       body {
         margin: 0;
         min-height: 100vh;
         display: grid;
-        place-items: center;
-        background: #fff7ec;
+        grid-template-rows: auto 1fr auto;
+        background: #14121c;
         color: #14121c;
         font-family: "Segoe UI", system-ui, sans-serif;
         line-height: 1.5;
       }
+      .tape {
+        height: 34px;
+        background: repeating-linear-gradient(-45deg, #ffd23f 0 22px, #14121c 22px 44px);
+      }
+      .tape.pink {
+        background: repeating-linear-gradient(-45deg, #ff3d9a 0 22px, #14121c 22px 44px);
+      }
       main {
-        max-width: 34rem;
-        padding: 2rem 1.5rem;
+        display: grid;
+        place-items: center;
+        padding: 64px 18px 80px;
       }
-      p.band {
-        margin: 0 0 2rem;
-        color: #4b2ed6;
-        font-weight: 700;
-        letter-spacing: 0.04em;
+      .sign {
+        position: relative;
+        width: min(640px, 100%);
+        background: #ffd23f;
+        border: 5px solid #14121c;
+        outline: 4px solid #ffd23f;
+        border-radius: 22px;
+        padding: 30px 26px 26px;
+        transform: rotate(-2deg);
+        box-shadow: 12px 12px 0 #ff3d9a;
+      }
+      .post {
+        position: absolute;
+        bottom: -64px;
+        width: 14px;
+        height: 60px;
+        background: #ccc;
+        border: 3px solid #14121c;
+      }
+      .logo {
+        position: absolute;
+        right: -14px;
+        top: -54px;
+        width: 120px;
+        background: #000;
+        border: 4px solid #fff;
+        border-radius: 12px;
+        box-shadow: 5px 5px 0 #14121c;
+        transform: rotate(10deg);
+        overflow: hidden;
+        line-height: 0;
+      }
+      .logo img {
+        width: 100%;
+        height: auto;
+      }
+      .display {
+        font-family: "Bungee", system-ui, sans-serif;
         text-transform: uppercase;
+        line-height: 1.05;
       }
-      section + section {
-        margin-top: 2rem;
-        padding-top: 2rem;
-        border-top: 2px solid #ffd23f;
+      .label {
+        display: inline-block;
+        background: #14121c;
+        color: #ffd23f;
+        padding: 4px 12px;
+        border-radius: 8px;
+        font-size: 0.9rem;
+        margin-bottom: 14px;
       }
       h1 {
-        margin: 0 0 0.5rem;
-        font-size: 1.75rem;
-        line-height: 1.2;
+        font-size: clamp(1.9rem, 6vw, 3.3rem);
+        margin: 0 0 12px;
+        padding-right: 70px;
       }
-      section p {
-        margin: 0;
-        color: #5a5768;
+      h2 {
+        font-size: clamp(1.2rem, 3.6vw, 1.8rem);
+        margin: 0 0 8px;
+      }
+      p {
+        font-size: 1.1rem;
+        margin: 0 0 6px;
+      }
+      .when {
+        margin-top: 14px;
+        font-weight: 800;
+      }
+      /* On a phone the sign takes the full width, so the logo and the shadow
+         move in: past the edge they would scroll the page sideways. */
+      @media (max-width: 600px) {
+        main {
+          padding: 56px 22px 80px 12px;
+          overflow-x: clip;
+        }
+        .sign {
+          padding: 26px 18px 22px;
+          box-shadow: 8px 8px 0 #ff3d9a;
+        }
+        .logo {
+          right: -4px;
+          top: -46px;
+          width: 92px;
+        }
+        h1 {
+          padding-right: 40px;
+        }
+      }
+      hr {
+        border: 0;
+        border-top: 4px dashed rgb(20 18 28 / 50%);
+        margin: 20px 0 18px;
       }
     </style>
   </head>
   <body>
+    <div class="tape" aria-hidden="true"></div>
     <main>
-      <p class="band">Les Canetons de Fribourg</p>
-      <section>
-        <h1>Le site est en travaux</h1>
-        <p>Nous installons le nouveau site des Canetons. Revenez dans un moment.</p>
-      </section>
-      <section lang="de-CH">
-        <h1>Die Website wird umgebaut</h1>
-        <p>
-          Wir richten die neue Website der Canetons ein. Bitte schauen Sie später wieder vorbei.
-        </p>
-      </section>
+      <div class="sign">
+        <span class="post" style="left: 22%" aria-hidden="true"></span>
+        <span class="post" style="right: 22%" aria-hidden="true"></span>
+        <div class="logo"><img src="__LOGO_JPG__" alt="Guggenmusik Les Canetons de Fribourg" /></div>
+        <section>
+          <span class="label display" aria-hidden="true">Chantier</span>
+          <h1 class="display">Attention, canetons au travail</h1>
+          <p>
+            On installe des tuyaux neufs dans le site. Il revient dès que la fanfare a fini de tout
+            ranger.
+          </p>
+          <!--until--><p class="when">Retour prévu vers __UNTIL_FR__</p><!--/until-->
+        </section>
+        <hr />
+        <section lang="de-CH">
+          <h2 class="display">Achtung, Entlein bei der Arbeit</h2>
+          <p>Wir bauen an der Website. Sie ist zurück, sobald die Guggen alles versorgt hat.</p>
+          <!--until--><p class="when">Zurück gegen __UNTIL_DE__</p><!--/until-->
+        </section>
+      </div>
     </main>
+    <div class="tape pink" aria-hidden="true"></div>
   </body>
 </html>

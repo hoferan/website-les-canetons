@@ -37,6 +37,17 @@ test('parseArgs: accepts --maintenance', () => {
   });
 });
 
+test('parseArgs: takes --until with the maintenance overlay only', () => {
+  assert.equal(parseArgs(['qa', '--maintenance', '--until=22:30']).until, '22:30');
+  assert.match(parseArgs(['qa', '--until=22:30']).error, /--until belongs to the maintenance overlay/);
+});
+
+test('maintenanceSettings: passes a valid --until on and refuses another', () => {
+  const env = { MAINTENANCE_SECRET: 'abcdefghijklmnopqrstuvwx1234', SITE_URL: 'https://qa.example.org' };
+  assert.equal(maintenanceSettings('qa', env, '22:30').until, '22:30');
+  assert.match(maintenanceSettings('qa', env, '25:00').error, /--until takes a time of day/);
+});
+
 test('maintenanceSettings: takes the secret from MAINTENANCE_SECRET and the host from SITE_URL', () => {
   const secret = 'abcdefghijklmnopqrstuvwx1234';
   assert.deepEqual(
@@ -147,6 +158,7 @@ function sourceTree() {
     'staging/test/robots.txt',
     'config/htaccess/maintenance.htaccess',
     'config/htaccess/maintenance.html',
+    'web/public/assets/img/Les_Canetons_Fribourg_logo_2.jpg',
   ]) {
     mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
     cpSync(file, path.join(root, file));

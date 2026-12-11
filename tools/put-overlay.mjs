@@ -3,12 +3,13 @@
 // touches: the environment's .htaccess, plus robots.txt on test and qa.
 //
 //   npm run put-overlay:test|qa|prod   [-- --dry-run]
-//   npm run maintenance:test|qa|prod   [-- --dry-run]
+//   npm run maintenance:test|qa|prod   [-- --dry-run] [--until=22:00]
 //
 // `maintenance:<env>` (--maintenance) uploads the maintenance variant for a
 // cutover (#515): the same .htaccess with config/htaccess/maintenance.htaccess
 // inserted, plus maintenance.html, a protected path of the deploy. It needs
-// MAINTENANCE_SECRET and SITE_URL in .env.<env>. Maintenance goes off with a
+// MAINTENANCE_SECRET and SITE_URL in .env.<env>; --until=22:00 makes the page
+// say when the site is back. Maintenance goes off with a
 // plain `put-overlay:<env>`. maintenance.html stays on the server, harmless:
 // the normal rules answer it with the SPA like any unknown path.
 //
@@ -64,6 +65,8 @@ export function parseArgs(argv) {
       flags.dryRun = true;
     } else if (a === '--maintenance') {
       flags.maintenance = true;
+    } else if (a.startsWith('--until=')) {
+      flags.until = a.slice('--until='.length);
     } else if (a.startsWith('--')) {
       return { error: `Unknown flag: ${a}` };
     } else if (target) {
@@ -76,26 +79,31 @@ export function parseArgs(argv) {
     return {
       error:
         `Usage: npm run put-overlay:<${TARGETS.join('|')}> [-- --dry-run]\n` +
-        `       npm run maintenance:<${TARGETS.join('|')}> [-- --dry-run]`,
+        `       npm run maintenance:<${TARGETS.join('|')}> [-- --dry-run] [--until=22:00]`,
     };
+  }
+  if (flags.until !== undefined && !flags.maintenance) {
+    return { error: '--until belongs to the maintenance overlay: npm run maintenance:<env> -- --until=22:00' };
   }
   return { target, ...flags };
 }
 
 /**
- * The maintenance variant's `{ secret, host }`, from MAINTENANCE_SECRET and
- * SITE_URL in `env`, or `{ error }` saying what to set in `.env.<target>`.
+ * The maintenance variant's `{ secret, host, until }`, from MAINTENANCE_SECRET
+ * and SITE_URL in `env` and the optional `--until`, or `{ error }` saying what
+ * to fix.
  */
-export function maintenanceSettings(target, env = process.env) {
+export function maintenanceSettings(target, env = process.env, until = undefined) {
   let host;
   try {
     host = new URL(env.SITE_URL).hostname;
   } catch {
     host = undefined;
   }
-  const settings = { secret: env.MAINTENANCE_SECRET, host };
+  const settings = { secret: env.MAINTENANCE_SECRET, host, ...(until === undefined ? {} : { until }) };
   const problem = maintenanceProblem(settings);
-  return problem ? { error: `${problem} Set it in .env.${target}.` } : settings;
+  if (!problem) return settings;
+  return { error: problem.startsWith('--until') ? problem : `${problem} Set it in .env.${target}.` };
 }
 
 /**
@@ -346,7 +354,7 @@ async function main() {
   // nobody can get past.
   let maintenance;
   if (parsed.maintenance) {
-    maintenance = maintenanceSettings(target);
+    maintenance = maintenanceSettings(target, process.env, parsed.until);
     if (maintenance.error) {
       console.error(`Refusing the maintenance overlay: ${maintenance.error}`);
       process.exit(2);

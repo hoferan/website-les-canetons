@@ -361,17 +361,35 @@ test('maintenance: the secret and host are filled in and the page travels with t
   const { files } = maintenanceLines('test');
   assert.ok(!files['.htaccess'].includes('__MAINTENANCE_'), 'a placeholder is left');
   assert.ok(files['.htaccess'].includes(`CO=lc_maintenance:${SECRET}:qa.example.org:`));
-  assert.equal(files['maintenance.html'], readFileSync('config/htaccess/maintenance.html', 'utf8'));
+  assert.ok(!/__[A-Z_]+__/.test(files['maintenance.html']), 'a page token is left');
   assert.ok(files['robots.txt'], 'the staging robots.txt still travels');
 });
 
 test('maintenance: the page stands alone, in both languages', () => {
-  // During a cutover the folder holds nothing else, so nothing may be linked.
-  const page = readFileSync('config/htaccess/maintenance.html', 'utf8');
-  assert.ok(!/<(link|script|img)\b|url\(/i.test(page), 'the page links a file the server may not have');
+  // During a cutover the folder holds nothing else, so everything the page
+  // shows is inlined. Mutation-tested: linking the logo by path fails this.
+  const { files } = maintenanceLines('prod');
+  const page = files['maintenance.html'];
+  assert.ok(!/<(link|script)\b/i.test(page), 'the page links a stylesheet or a script');
+  const refs = [...page.matchAll(/(?:src=|url\()"?([^")\s]+)/g)].map((m) => m[1]);
+  assert.ok(refs.length >= 2, 'the logo and the font are gone');
+  for (const ref of refs) assert.match(ref, /^data:(image\/jpeg|font\/woff2);base64,/, `${ref.slice(0, 40)} is not inlined`);
   assert.match(page, /<html lang="fr-CH">/);
   assert.match(page, /lang="de-CH"/);
   assert.match(page, /<meta name="robots" content="noindex"/);
+});
+
+test('maintenance: the page says when the site is back only when --until gave a time', () => {
+  const page = (until) =>
+    generateOverlay('prod', { maintenance: { ...maintenance, ...(until ? { until } : {}) } }).files['maintenance.html'];
+
+  const none = page();
+  assert.ok(!/Retour prévu|Zurück gegen|__UNTIL|<!--\/?until-->/.test(none), 'a "back around" line without a time');
+
+  assert.match(page('22:00'), /Retour prévu vers 22 h</);
+  assert.match(page('22:00'), /Zurück gegen 22 Uhr</);
+  assert.match(page('9:05'), /Retour prévu vers 9 h 05</);
+  assert.match(page('9:05'), /Zurück gegen 9\.05 Uhr</);
 });
 
 test('maintenance: the normal overlay carries none of it', () => {
@@ -395,6 +413,10 @@ test('maintenance: a weak secret or a missing host is refused before anything is
     assert.ok(maintenanceProblem({ secret, host: 'qa.example.org' }), `${secret} must be refused`);
     assert.throws(() => generateOverlay('prod', { maintenance: { secret, host: 'qa.example.org' } }));
   }
+  for (const until of ['24:00', '22', '22h', '7:5', 'soon']) {
+    assert.ok(maintenanceProblem({ secret: SECRET, host: 'qa.example.org', until }), `${until} must be refused`);
+  }
+  assert.equal(maintenanceProblem({ secret: SECRET, host: 'qa.example.org', until: '23:59' }), null);
   for (const host of [undefined, '', 'qa.example.org:443', 'qa.example.org/x']) {
     assert.ok(maintenanceProblem({ secret: SECRET, host }), `${host} must be refused`);
   }
@@ -407,5 +429,6 @@ test('maintenance: its two files count as overlay sources only for the maintenan
     'config/htaccess/site.htaccess',
     'config/htaccess/maintenance.htaccess',
     'config/htaccess/maintenance.html',
+    'web/public/assets/img/Les_Canetons_Fribourg_logo_2.jpg',
   ]);
 });

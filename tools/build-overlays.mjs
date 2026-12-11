@@ -19,6 +19,7 @@
 // config.php is deliberately NOT emitted — it is server-owned and set by hand.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 import { loadDotEnv } from './dotenv.mjs';
@@ -40,6 +41,13 @@ const ALL = [...ENVS, ...LOCAL];
 const TEMPLATE = 'config/htaccess/site.htaccess';
 const MAINTENANCE_BLOCK = 'config/htaccess/maintenance.htaccess';
 const MAINTENANCE_PAGE = 'config/htaccess/maintenance.html';
+// Inlined into the page as data: URLs, because during a cutover the server
+// holds no other file. The logo is the site's own; the font is the display
+// face the site uses, from the locked @fontsource/bungee.
+const MAINTENANCE_LOGO = 'web/public/assets/img/Les_Canetons_Fribourg_logo_2.jpg';
+const MAINTENANCE_FONT = createRequire(import.meta.url).resolve(
+  '@fontsource/bungee/files/bungee-latin-400-normal.woff2'
+);
 
 // The www. redirect's rule line. The maintenance block goes right after it, so
 // the canonical-host redirect stays first and the block precedes the dispatch.
@@ -58,7 +66,7 @@ export function overlaySources(env, { maintenance = false } = {}) {
   const sources = isStaging(env)
     ? [TEMPLATE, `staging/${env}/.htaccess`, `staging/${env}/robots.txt`]
     : [TEMPLATE];
-  return maintenance ? [...sources, MAINTENANCE_BLOCK, MAINTENANCE_PAGE] : sources;
+  return maintenance ? [...sources, MAINTENANCE_BLOCK, MAINTENANCE_PAGE, MAINTENANCE_LOGO] : sources;
 }
 
 /**
@@ -66,7 +74,10 @@ export function overlaySources(env, { maintenance = false } = {}) {
  * they can. The secret is written into regular expressions and a cookie, so
  * it is letters and digits only; the host becomes the cookie's domain.
  */
-export function maintenanceProblem({ secret, host } = {}) {
+export function maintenanceProblem({ secret, host, until } = {}) {
+  if (until !== undefined && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(until)) {
+    return '--until takes a time of day such as 22:00 or 9:30.';
+  }
   if (!secret || !/^[A-Za-z0-9]{24,}$/.test(secret)) {
     return 'MAINTENANCE_SECRET must be at least 24 letters and digits, nothing else.';
   }
@@ -74,6 +85,28 @@ export function maintenanceProblem({ secret, host } = {}) {
     return 'the maintenance cookie needs the site host, read from SITE_URL.';
   }
   return null;
+}
+
+/**
+ * The maintenance page with its tokens filled: the logo and the font as data:
+ * URLs, and the "back around" line in both languages, or no such line when
+ * `until` is not given.
+ */
+function maintenancePage(page, logo, font, until) {
+  let filled = page
+    .split('__LOGO_JPG__')
+    .join(`data:image/jpeg;base64,${logo.toString('base64')}`)
+    .split('__BUNGEE_WOFF2__')
+    .join(`data:font/woff2;base64,${font.toString('base64')}`);
+  if (!until) {
+    return filled.replace(/<!--until-->[\s\S]*?<!--\/until-->\s*/g, '');
+  }
+  const [hour, minute] = until.split(':').map(Number);
+  const mm = String(minute).padStart(2, '0');
+  const fr = minute ? `${hour} h ${mm}` : `${hour} h`;
+  const de = minute ? `${hour}.${mm} Uhr` : `${hour} Uhr`;
+  filled = filled.split('__UNTIL_FR__').join(fr).split('__UNTIL_DE__').join(de);
+  return filled.replace(/<!--\/?until-->/g, '');
 }
 
 /** `frontController` with the maintenance block inserted after the www. redirect. */
@@ -111,10 +144,11 @@ function withFrontController(block, frontController) {
  * test/qa auth block; without it the placeholder stays and `warnings` says so.
  * `root` is the repository root the sources are read from.
  *
- * `maintenance`, as `{ secret, host }`, generates the maintenance variant
+ * `maintenance`, as `{ secret, host, until? }`, generates the maintenance variant
  * (#515): the same overlay with config/htaccess/maintenance.htaccess inserted
- * after the www. redirect, plus maintenance.html. Throws when
- * maintenanceProblem() refuses the two values.
+ * after the www. redirect, plus maintenance.html, which says the site is back
+ * around `until` ("22:30") when that is given. Throws when
+ * maintenanceProblem() refuses the values.
  */
 export function generateOverlay(env, { root = '.', htpasswdPath, maintenance } = {}) {
   const read = (file) => readFileSync(path.join(root, file), 'utf8');
@@ -128,7 +162,12 @@ export function generateOverlay(env, { root = '.', htpasswdPath, maintenance } =
       throw new Error(problem);
     }
     frontController = withMaintenance(frontController, read(MAINTENANCE_BLOCK), maintenance);
-    extra['maintenance.html'] = read(MAINTENANCE_PAGE);
+    extra['maintenance.html'] = maintenancePage(
+      read(MAINTENANCE_PAGE),
+      readFileSync(path.join(root, MAINTENANCE_LOGO)),
+      readFileSync(MAINTENANCE_FONT),
+      maintenance.until
+    );
   }
 
   if (!isStaging(env)) {
