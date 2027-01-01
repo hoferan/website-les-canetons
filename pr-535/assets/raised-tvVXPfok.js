@@ -1,0 +1,1 @@
+var e=`rounded-surface border-3 border-ink bg-panel shadow-raised`,t=`rounded-surface border-2 border-ink bg-panel`;export{e as n,t};

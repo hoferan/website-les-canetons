@@ -1,0 +1,10 @@
+import{a as e,n as t}from"./rolldown-runtime-sJBDdmOt.js";import{f as n}from"./iframe-a10lo-2J.js";import{t as r}from"./jsx-runtime-MKhVqBIO.js";import{a as i,i as a,n as o,r as s,t as c}from"./dropdown-menu-Bd_lBs3u.js";import{t as l}from"./dropdown-menu-odon5V2w.js";function u({items:e,children:t}){return(0,f.jsxs)(c,{children:[(0,f.jsx)(i,{asChild:!0,children:t}),(0,f.jsx)(o,{align:`end`,children:e.map((t,n)=>{let r=t.icon;return(0,f.jsxs)(d.Fragment,{children:[t.destructive&&n>0&&!e[n-1]?.destructive?(0,f.jsx)(a,{}):null,(0,f.jsxs)(s,{destructive:t.destructive,onSelect:t.onSelect,children:[r?(0,f.jsx)(r,{"aria-hidden":`true`}):null,t.label]})]},t.id)})})]})}var d,f;function p(){return(p=t((()=>{d=e(n(),1),l(),f=r(),u.__docgenInfo={description:`An action's ⋯ menu, around the action's own button. In a chunk of its own:
+a bar shows only to an editor, and the menu brings Radix's menu and its
+positioning, which a page's visitor would otherwise download for nothing.`,methods:[],displayName:`ActionMenu`,props:{items:{required:!0,tsType:{name:`Array`,elements:[{name:`signature`,type:`object`,raw:`{
+  id: string;
+  label: string;
+  icon?: LucideIcon;
+  onSelect: () => void;
+  /** Red, and set apart from the items above it by a rule. */
+  destructive?: boolean;
+}`,signature:{properties:[{key:`id`,value:{name:`string`,required:!0}},{key:`label`,value:{name:`string`,required:!0}},{key:`icon`,value:{name:`LucideIcon`,required:!1}},{key:`onSelect`,value:{name:`signature`,type:`function`,raw:`() => void`,signature:{arguments:[],return:{name:`void`}},required:!0}},{key:`destructive`,value:{name:`boolean`,required:!1},description:`Red, and set apart from the items above it by a rule.`}]}}],raw:`ActionBarMenuItem[]`},description:``},children:{required:!0,tsType:{name:`ReactReactElement`,raw:`React.ReactElement`},description:`The action's button, which opens the menu.`}}}})))()}p();export{u as ActionMenu};

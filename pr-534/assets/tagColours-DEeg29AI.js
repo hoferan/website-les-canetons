@@ -1,0 +1,1 @@
+var e={violet:`bg-tag-violet text-tag-violet-ink`,teal:`bg-tag-teal text-tag-teal-ink`,amber:`bg-tag-amber text-tag-amber-ink`,pink:`bg-tag-pink text-tag-pink-ink`,blue:`bg-tag-blue text-tag-blue-ink`,green:`bg-tag-green text-tag-green-ink`,coral:`bg-tag-coral text-tag-coral-ink`,gray:`bg-tag-gray text-tag-gray-ink`};export{e as t};

@@ -1,0 +1,1 @@
+function e(e,t,n){let r=new Date(`${e}T00:00:00Z`),i=new Date(`${t}T00:00:00Z`);if(Number.isNaN(r.getTime())||Number.isNaN(i.getTime())||r>i)return[];r.setUTCDate(r.getUTCDate()+(n-r.getUTCDay()+7)%7);let a=[];for(let e=r;e<=i;e.setUTCDate(e.getUTCDate()+7))a.push(e.toISOString().slice(0,10));return a}function t(e){return e.publishedAt===null}export{e as n,t};

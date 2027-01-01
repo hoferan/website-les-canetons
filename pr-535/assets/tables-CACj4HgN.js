@@ -1,0 +1,1 @@
+function e(e){let t=new Map;for(let n of e){let e=n.tableName?.trim()??``;e!==``&&t.set(e,(t.get(e)??0)+n.guestCount)}return[...t].map(([e,t])=>({name:e,guests:t})).sort((e,t)=>e.name.localeCompare(t.name,`fr-CH`,{sensitivity:`base`,numeric:!0}))}export{e as t};
